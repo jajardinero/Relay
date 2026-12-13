@@ -139,3 +139,9 @@ ironrdp-rdpsnd-native = { path = "vendor/ironrdp-rdpsnd-native" }
 # SSH: russh 0.65.4 (with its security fixes) on the rsa/pkcs1/ssh-key release candidates that
 # picky and sspi pin (see RELAY-PATCH.md).
 russh = { path = "vendor/russh" }
+
+# GPUI: image cursors (CursorStyle::Custom), so sessions show the server's pointer (see
+# RELAY-PATCH.md in each).
+gpui-pre = { path = "vendor/gpui-pre" }
+gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
+gpui-pre-linux = { path = "vendor/gpui-pre-linux" }

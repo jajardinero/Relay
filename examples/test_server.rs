@@ -3,7 +3,8 @@
 //! It requires NLA (CredSSP) with user `test` / password `test`, presents a fresh self-signed
 //! certificate each run (so the trust prompt appears), animates a scene so you can judge
 //! smoothness, draws the pointer and clicks it receives, flashes a bar for every key, and
-//! follows client-requested resolution changes.
+//! follows client-requested resolution changes. It sends its own mouse pointer (a white arrow
+//! with a magenta outline), so the client's pointer support shows.
 //!
 //! With `--gfx`, the picture is H.264-encoded (OpenH264, from the system library) and streamed
 //! over the graphics pipeline, as Windows does, instead of RemoteFX updates. `--gfx444` streams
@@ -237,11 +238,58 @@ impl RdpServerInputHandler for Handler {
 
 struct Updates {
     handler: Handler,
+    pointer_sent: bool,
+}
+
+/// Width and height of the test pointer, and its hotspot (the arrow's tip).
+const POINTER_SIZE: u16 = 32;
+const POINTER_HOTSPOT: u16 = 1;
+
+/// A white arrow with a magenta outline, in the 32-bit format RDP sends pointers in: BGRA rows,
+/// bottom row first.
+fn test_pointer() -> ironrdp_server::RGBAPointer {
+    let size = usize::from(POINTER_SIZE);
+    let tip = usize::from(POINTER_HOTSPOT);
+    let inside = |x: usize, y: usize| {
+        let (x, y) = (x as f32 - tip as f32, y as f32 - tip as f32);
+        x >= 0.0 && (0.0..22.0).contains(&y) && x <= y * 0.62
+    };
+    let mut data = Vec::with_capacity(size * size * 4);
+    for y in (0..size).rev() {
+        for x in 0..size {
+            let bgra = if !inside(x, y) {
+                [0, 0, 0, 0]
+            } else if x > 0
+                && y > 0
+                && inside(x - 1, y)
+                && inside(x + 1, y)
+                && inside(x, y - 1)
+                && inside(x, y + 1)
+            {
+                [0xff, 0xff, 0xff, 0xff]
+            } else {
+                [0xcc, 0x00, 0xff, 0xff]
+            };
+            data.extend_from_slice(&bgra);
+        }
+    }
+    ironrdp_server::RGBAPointer {
+        cache_index: 0,
+        width: POINTER_SIZE,
+        height: POINTER_SIZE,
+        hot_x: POINTER_HOTSPOT,
+        hot_y: POINTER_HOTSPOT,
+        data,
+    }
 }
 
 #[async_trait::async_trait]
 impl RdpServerDisplayUpdates for Updates {
     async fn next_update(&mut self) -> anyhow::Result<Option<DisplayUpdate>> {
+        if !self.pointer_sent {
+            self.pointer_sent = true;
+            return Ok(Some(DisplayUpdate::RGBAPointer(test_pointer())));
+        }
         loop {
             // The lock guard must not live across an await, so decide first, then wait.
             let update = {
@@ -296,6 +344,7 @@ impl RdpServerDisplay for Handler {
         scene.dirty.push((0, 0, w, h));
         Ok(Box::new(Updates {
             handler: self.clone(),
+            pointer_sent: false,
         }))
     }
 

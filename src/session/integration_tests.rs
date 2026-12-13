@@ -110,9 +110,11 @@ fn wayland_rdp_sessions_resize_and_toggle() {
         .collect();
     let mut live = [false; 3];
     let mut hardware_seen = [false; 3];
+    let mut pointer_seen = [false; 3];
     let wait = |sessions: &[SessionHandle],
                 live: &mut [bool; 3],
                 hardware_seen: &mut [bool; 3],
+                pointer_seen: &mut [bool; 3],
                 sizes: &[(u32, u32); 3]| {
         let start = Instant::now();
         loop {
@@ -129,6 +131,14 @@ fn wayland_rdp_sessions_resize_and_toggle() {
                                 hardware_seen[i] = true;
                             }
                         }
+                        // The test server's arrow: 32x32, tip at (1, 1), magenta outline.
+                        SessionEvent::Pointer(PointerUpdate::Bitmap(pointer)) => {
+                            assert_eq!((pointer.width, pointer.height), (32, 32), "session {i}");
+                            assert_eq!((pointer.hotspot_x, pointer.hotspot_y), (1, 1));
+                            let outline = &pointer.bitmap_data[(32 + 1) * 4..(32 + 2) * 4];
+                            assert_eq!(outline, [0xff, 0x00, 0xcc, 0xff], "RGBA, top row first");
+                            pointer_seen[i] = true;
+                        }
                         SessionEvent::Ended(reason) => panic!("session {i} ended: {reason:?}"),
                         SessionEvent::Reconnecting { reason, .. } => {
                             panic!("session {i} unexpectedly reconnecting: {reason}")
@@ -140,6 +150,7 @@ fn wayland_rdp_sessions_resize_and_toggle() {
             if sessions.iter().enumerate().all(|(i, s)| {
                 let frame = s.frame.lock();
                 live[i]
+                    && pointer_seen[i]
                     && (frame.width(), frame.height()) == sizes[i]
                     && frame.gpu.is_some() == (i != 2)
             }) {
@@ -152,7 +163,13 @@ fn wayland_rdp_sessions_resize_and_toggle() {
             std::thread::sleep(Duration::from_millis(10));
         }
     };
-    wait(&sessions, &mut live, &mut hardware_seen, &[(640, 480); 3]);
+    wait(
+        &sessions,
+        &mut live,
+        &mut hardware_seen,
+        &mut pointer_seen,
+        &[(640, 480); 3],
+    );
     assert!(hardware_seen[0] && hardware_seen[1] && !hardware_seen[2]);
     let sizes = [(800, 600), (640, 512), (800, 600)];
     for (session, &(width, height)) in sessions.iter().zip(&sizes) {
@@ -162,7 +179,13 @@ fn wayland_rdp_sessions_resize_and_toggle() {
             scale_factor: 100,
         }));
     }
-    wait(&sessions, &mut live, &mut hardware_seen, &sizes);
+    wait(
+        &sessions,
+        &mut live,
+        &mut hardware_seen,
+        &mut pointer_seen,
+        &sizes,
+    );
     // An active GPU-path failure must obtain a fresh stream before selecting
     // OpenH264, without consuming the existing legacy-graphics retry budget.
     crate::gpu::tests::simulate_failure(&gpu);

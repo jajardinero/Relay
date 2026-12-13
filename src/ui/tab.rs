@@ -1,6 +1,8 @@
 //! One session tab: the connection handle plus everything the UI tracks about it.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -10,6 +12,7 @@ use parking_lot::Mutex;
 use smallvec::SmallVec;
 use zeroize::Zeroizing;
 
+use super::pointer::PointerCursors;
 use crate::app::UiWaker;
 use crate::app::input::WheelAccumulator;
 use crate::app::keymap::codes;
@@ -70,6 +73,8 @@ pub struct SessionTab {
     pub cert_prompt: Option<CertificatePrompt>,
     pub remote_size: Option<(u16, u16)>,
     pub cursor: PointerUpdate,
+    /// The server's pointers as local cursors; drawn by the session view.
+    pub pointer_cursors: Rc<RefCell<PointerCursors>>,
     pub stats: Stats,
     /// How the picture is rendered, for the session bar label.
     pub rendering: Option<Rendering>,
@@ -121,6 +126,7 @@ impl SessionTab {
             cert_prompt: None,
             remote_size: None,
             cursor: PointerUpdate::Default,
+            pointer_cursors: Rc::default(),
             stats: Stats::default(),
             rendering: None,
             rtt_history: VecDeque::with_capacity(RTT_HISTORY),

@@ -155,7 +155,7 @@ pub struct CertificatePrompt {
 pub enum PointerUpdate {
     Default,
     Hidden,
-    Bitmap(#[allow(dead_code)] Arc<DecodedPointer>),
+    Bitmap(Arc<DecodedPointer>),
 }
 
 #[derive(Debug, Clone, Copy, Default)]

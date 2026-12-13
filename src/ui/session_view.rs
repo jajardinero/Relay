@@ -9,17 +9,18 @@ use gpui_kit::component::popover::Popover;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
-    Anchor, AnyElement, App, Bounds, Context, Corners, CursorStyle, Element, ElementId,
-    FontWeight, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, InteractiveElement,
-    IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, PathBuilder, Pixels, ScrollEvent, SharedString,
-    StatefulInteractiveElement, Style, Styled, Window, canvas, div, fill, point,
-    prelude::FluentBuilder as _, px, relative, rgba, size as gpui_size, white,
+    Anchor, AnyElement, App, Bounds, Context, Corners, Element, ElementId, FontWeight,
+    GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, InteractiveElement, IntoElement,
+    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
+    PathBuilder, Pixels, ScrollEvent, SharedString, StatefulInteractiveElement, Style, Styled,
+    Window, canvas, div, fill, point, prelude::FluentBuilder as _, px, relative, rgba,
+    size as gpui_size, white,
 };
 use ironrdp_input::Scancode;
 
 use super::RelayApp;
 use super::assets::{icon_svg, icons};
+use super::pointer::PointerCursors;
 use super::tab::{Phase, SessionTab, StageState, TabId};
 use super::theme::{FONT_MONO, Palette, radius, size};
 use super::widgets::{self, Signal};
@@ -27,7 +28,7 @@ use crate::app::gpu::FrameImage;
 use crate::app::input::RemoteViewport;
 use crate::app::keymap::codes;
 use crate::session::errors::{Failure, FailureKind};
-use crate::session::{CertificateInfo, Ended, Engine, Stage};
+use crate::session::{CertificateInfo, Ended, Engine, PointerUpdate, Stage};
 
 /// Height of the strip at the top of the desktop that reveals the session bar.
 pub const EDGE_ZONE: f32 = 4.0;
@@ -41,12 +42,15 @@ type ViewportRecord = Option<(Bounds<Pixels>, Option<RemoteViewport>)>;
 pub struct ViewportSlot(pub Rc<RefCell<ViewportRecord>>);
 
 /// Custom GPUI Element that paints the remote desktop `RenderImage` (pixel-exact 1:1 when it
-/// fits, aspect-fitted otherwise), dims under overlays, and draws any remote bitmap cursor.
+/// fits, aspect-fitted otherwise), dims under overlays, and shows the server's pointer as the
+/// cursor over it.
 struct RemoteDesktopElement {
     frame: Option<FrameImage>,
     live: bool,
     dimmed: bool,
     pointer_over_remote: bool,
+    pointer: PointerUpdate,
+    pointer_cursors: Rc<RefCell<PointerCursors>>,
     viewport_slot: ViewportSlot,
 }
 
@@ -125,7 +129,18 @@ impl Element for RemoteDesktopElement {
         let (hitbox, img_bounds) = prepaint;
 
         if self.live && self.pointer_over_remote {
-            window.set_cursor_style(CursorStyle::Arrow, hitbox);
+            // The pointer image is in remote pixels; size it like the desktop around it.
+            let scale = match (&self.frame, *img_bounds) {
+                (Some(frame), Some(rect)) => {
+                    frame.width as f32 / f32::from(rect.size.width).max(1.0)
+                }
+                _ => window.scale_factor(),
+            };
+            let style = self
+                .pointer_cursors
+                .borrow_mut()
+                .style(&self.pointer, scale);
+            window.set_cursor_style(style, hitbox);
         }
 
         if let (Some(frame), Some(rect)) = (&self.frame, *img_bounds) {
@@ -205,9 +220,11 @@ pub fn render_session(
         .h_full()
         .bg(p.canvas)
         .overflow_hidden()
-        .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _window, _cx| {
-            this.on_session_mouse_move(tab_id, event.position);
-        }))
+        .on_mouse_move(
+            cx.listener(move |this, event: &MouseMoveEvent, _window, _cx| {
+                this.on_session_mouse_move(tab_id, event.position);
+            }),
+        )
         .on_scroll(cx.listener(move |this, event: &ScrollEvent, _window, _cx| {
             this.on_session_scroll(tab_id, event);
         }));
@@ -238,6 +255,8 @@ pub fn render_session(
                 live: is_live,
                 dimmed: !is_live || this.tabs[tab_idx].cert_prompt.is_some(),
                 pointer_over_remote,
+                pointer: this.tabs[tab_idx].cursor.clone(),
+                pointer_cursors: this.tabs[tab_idx].pointer_cursors.clone(),
                 viewport_slot,
             }),
     );

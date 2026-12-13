@@ -5,6 +5,7 @@ pub mod credentials;
 pub mod dialogs;
 pub mod editor;
 pub mod home;
+pub mod pointer;
 pub mod previews;
 pub mod session_view;
 pub mod ssh;
