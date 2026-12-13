@@ -382,7 +382,13 @@ impl TerminalView {
                 cx.notify();
             }
             MouseBtn::Middle => {
-                if let Some(text) = cx.read_from_primary().and_then(|item| item.text()) {
+                // Only X11 and Wayland have a primary selection; macOS terminals paste the
+                // clipboard on a middle click instead.
+                #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                let item = cx.read_from_primary();
+                #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+                let item = cx.read_from_clipboard();
+                if let Some(text) = item.and_then(|item| item.text()) {
                     self.paste_text(&text, cx);
                 }
             }
@@ -411,6 +417,7 @@ impl TerminalView {
                 term.selection_to_string().filter(|t| !t.is_empty())
             };
             if let Some(text) = text {
+                #[cfg(any(target_os = "linux", target_os = "freebsd"))]
                 cx.write_to_primary(ClipboardItem::new_string(text.clone()));
                 if self.style.copy_on_select {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
