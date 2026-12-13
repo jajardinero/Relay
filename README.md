@@ -183,29 +183,29 @@ cargo run --release --example test_server -- --port 3390
 
 ## Downloads
 
-Packages are on the [Releases page](https://github.com/jajardinero/relay-rdp/releases/latest).
+Packages are on the [Releases page](https://github.com/jajardinero/Relay/releases/latest).
 Version 0.3.0, the first for macOS and the first with the SSH section, is packaged for macOS so far:
 
 | System | Download | Install |
 | --- | --- | --- |
-| macOS 12+ (Apple silicon) | [Relay-0.3.0-arm64.dmg](https://github.com/jajardinero/relay-rdp/releases/download/v0.3.0/Relay-0.3.0-arm64.dmg) | Open it and drag Relay to Applications |
+| macOS 12+ (Apple silicon) | [Relay-0.3.0-arm64.dmg](https://github.com/jajardinero/Relay/releases/download/v0.3.0/Relay-0.3.0-arm64.dmg) | Open it and drag Relay to Applications |
 
 On Linux, version 0.2.0, with the GPUI interface, is packaged for Arch Linux:
 
 | Distribution | Download | Install |
 | --- | --- | --- |
-| Arch Linux (x86_64) | [relay-0.2.0-1-x86_64.pkg.tar.zst](https://github.com/jajardinero/relay-rdp/releases/download/v0.2.0/relay-0.2.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U relay-0.2.0-1-x86_64.pkg.tar.zst` |
-| Arch Linux ARM (aarch64) | [relay-0.2.0-1-aarch64.pkg.tar.xz](https://github.com/jajardinero/relay-rdp/releases/download/v0.2.0/relay-0.2.0-1-aarch64.pkg.tar.xz) | `sudo pacman -U relay-0.2.0-1-aarch64.pkg.tar.xz` |
+| Arch Linux (x86_64) | [relay-0.2.0-1-x86_64.pkg.tar.zst](https://github.com/jajardinero/Relay/releases/download/v0.2.0/relay-0.2.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U relay-0.2.0-1-x86_64.pkg.tar.zst` |
+| Arch Linux ARM (aarch64) | [relay-0.2.0-1-aarch64.pkg.tar.xz](https://github.com/jajardinero/Relay/releases/download/v0.2.0/relay-0.2.0-1-aarch64.pkg.tar.xz) | `sudo pacman -U relay-0.2.0-1-aarch64.pkg.tar.xz` |
 
-For other distributions, use [0.1.2](https://github.com/jajardinero/relay-rdp/releases/tag/v0.1.2),
+For other distributions, use [0.1.2](https://github.com/jajardinero/Relay/releases/tag/v0.1.2),
 the last release with the egui interface (x86_64 only):
 
 | Distribution | Download | Install |
 | --- | --- | --- |
-| Any (AppImage) | [Relay-0.1.2-x86_64.AppImage](https://github.com/jajardinero/relay-rdp/releases/download/v0.1.2/Relay-0.1.2-x86_64.AppImage) | `chmod +x Relay-0.1.2-x86_64.AppImage && ./Relay-0.1.2-x86_64.AppImage` |
-| Debian 13 | [relay_0.1.2-1_debian13_amd64.deb](https://github.com/jajardinero/relay-rdp/releases/download/v0.1.2/relay_0.1.2-1_debian13_amd64.deb) | `sudo apt install ./relay_0.1.2-1_debian13_amd64.deb` |
-| Ubuntu 24.04 | [relay_0.1.2-1_ubuntu24.04_amd64.deb](https://github.com/jajardinero/relay-rdp/releases/download/v0.1.2/relay_0.1.2-1_ubuntu24.04_amd64.deb) | `sudo apt install ./relay_0.1.2-1_ubuntu24.04_amd64.deb` |
-| Fedora 44 | [relay-0.1.2-1.fc44.x86_64.rpm](https://github.com/jajardinero/relay-rdp/releases/download/v0.1.2/relay-0.1.2-1.fc44.x86_64.rpm) | `sudo dnf install ./relay-0.1.2-1.fc44.x86_64.rpm` |
+| Any (AppImage) | [Relay-0.1.2-x86_64.AppImage](https://github.com/jajardinero/Relay/releases/download/v0.1.2/Relay-0.1.2-x86_64.AppImage) | `chmod +x Relay-0.1.2-x86_64.AppImage && ./Relay-0.1.2-x86_64.AppImage` |
+| Debian 13 | [relay_0.1.2-1_debian13_amd64.deb](https://github.com/jajardinero/Relay/releases/download/v0.1.2/relay_0.1.2-1_debian13_amd64.deb) | `sudo apt install ./relay_0.1.2-1_debian13_amd64.deb` |
+| Ubuntu 24.04 | [relay_0.1.2-1_ubuntu24.04_amd64.deb](https://github.com/jajardinero/Relay/releases/download/v0.1.2/relay_0.1.2-1_ubuntu24.04_amd64.deb) | `sudo apt install ./relay_0.1.2-1_ubuntu24.04_amd64.deb` |
+| Fedora 44 | [relay-0.1.2-1.fc44.x86_64.rpm](https://github.com/jajardinero/Relay/releases/download/v0.1.2/relay-0.1.2-1.fc44.x86_64.rpm) | `sudo dnf install ./relay-0.1.2-1.fc44.x86_64.rpm` |
 
 Check your download against the release's `SHA256SUMS`:
 
@@ -339,8 +339,8 @@ FFmpeg (`libavcodec`, `libavutil`), VA-API (`libva`, `libva-drm`), Wayland, xkbc
 though Relay runs on Wayland.
 
 ```sh
-git clone https://github.com/jajardinero/relay-rdp.git
-cd relay-rdp
+git clone https://github.com/jajardinero/Relay.git
+cd Relay
 cargo build --release
 ./target/release/relay
 ```
