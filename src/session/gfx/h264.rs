@@ -1,7 +1,8 @@
 //! H.264 (AVC420) decoding through OpenH264, loaded at runtime.
 //!
-//! Native packages use the distribution's library; AppImages bundle a matching build.
-//! The Rust bindings target OpenH264 2.6 (soname `libopenh264.so.8`); only that ABI is loaded.
+//! Native packages use the distribution's library; AppImages and the macOS app bundle a
+//! matching build. The Rust bindings target OpenH264 2.x (soname 8: `libopenh264.so.8`,
+//! `libopenh264.8.dylib`); only that ABI is loaded.
 //!
 //! Both H.264 modes decode in software through [`SoftVideo`], which keeps per-surface decoders
 //! and 4:4:4 pictures (4:2:0 pictures fill them as main views), so only the regions the server
@@ -19,14 +20,26 @@ use super::avc444::{Layout, Planes, Yuv444};
 use crate::session::framebuffer::Rect;
 
 /// The ABI the bindings were generated for.
+#[cfg(not(target_os = "macos"))]
 const SONAME: &str = "libopenh264.so.8";
+#[cfg(target_os = "macos")]
+const SONAME: &str = "libopenh264.8.dylib";
 
+#[cfg(not(target_os = "macos"))]
 const SEARCH_DIRS: &[&str] = &[
     "/usr/lib",
     "/usr/lib64",
     "/usr/lib/x86_64-linux-gnu",
     "/usr/local/lib",
 ];
+/// Homebrew on Apple silicon, then on Intel.
+#[cfg(target_os = "macos")]
+const SEARCH_DIRS: &[&str] = &["/opt/homebrew/lib", "/usr/local/lib"];
+
+#[cfg(not(target_os = "macos"))]
+const INSTALL_HINT: &str = "install the openh264 package";
+#[cfg(target_os = "macos")]
+const INSTALL_HINT: &str = "brew install openh264";
 
 /// Finds OpenH264. `RELAY_OPENH264` may point at a Cisco binary instead, which is verified
 /// against its published hash before it is used.
@@ -36,8 +49,8 @@ pub fn locate() -> anyhow::Result<PathBuf> {
         OpenH264API::from_blob_path(&path)?;
         return Ok(path);
     }
-    // AppImages keep the supported codec next to the executable's bin directory.
-    // Prefer it over a host codec so the bundle remains independent of the distro ABI.
+    // AppImages and the macOS app keep the supported codec next to the executable's
+    // directory. Prefer it over a host codec so the bundle stays independent of the system.
     let bundled = std::env::current_exe()
         .ok()
         .and_then(|exe| bundled_library(&exe));
@@ -45,17 +58,24 @@ pub fn locate() -> anyhow::Result<PathBuf> {
         .into_iter()
         .chain(SEARCH_DIRS.iter().map(|dir| Path::new(dir).join(SONAME)))
         .find(|p| p.exists())
-        .ok_or_else(|| anyhow::anyhow!("{SONAME} not found (install the openh264 package)"))
+        .ok_or_else(|| anyhow::anyhow!("{SONAME} not found ({INSTALL_HINT})"))
 }
 
+/// `usr/lib` beside an AppImage's `usr/bin`, or `Contents/Frameworks` beside an app's
+/// `Contents/MacOS`.
 fn bundled_library(executable: &Path) -> Option<PathBuf> {
-    let library = executable.parent()?.parent()?.join("lib").join(SONAME);
+    let contents = executable.parent()?.parent()?;
+    let library = if cfg!(target_os = "macos") {
+        contents.join("Frameworks").join(SONAME)
+    } else {
+        contents.join("lib").join(SONAME)
+    };
     library.is_file().then_some(library)
 }
 
 pub fn open(library: &Path) -> anyhow::Result<Decoder> {
-    // SAFETY: only `libopenh264.so.8` (or a hash-verified Cisco build of it) is loaded, which is
-    // the OpenH264 2.6 ABI these bindings were generated against.
+    // SAFETY: only OpenH264 with soname 8 (or a hash-verified Cisco build of it) is loaded,
+    // which is the OpenH264 2.x ABI these bindings were generated against.
     let api = unsafe { OpenH264API::from_blob_path_unchecked(library)? };
     Ok(Decoder::with_api_config(api, DecoderConfig::new())?)
 }
@@ -122,7 +142,7 @@ impl SoftVideo {
         if surface.store.size() != size {
             surface.store = Yuv444::new(size.0, size.1);
         }
-        super::vaapi::annex_b(data, &mut self.annex_b)?;
+        super::nal::annex_b(data, &mut self.annex_b)?;
         let yuv = surface
             .decoder
             .decode(&self.annex_b)?

@@ -96,7 +96,7 @@ impl Harness {
         let remote = Arc::new(RemoteFiles::new(session_tx.clone()));
         let backend = Backend {
             session: session_tx.clone(),
-            worker: worker_tx,
+            worker: worker_tx.clone(),
             pending: None,
             conn: remote.connect(),
             remote: remote.clone(),
@@ -109,7 +109,7 @@ impl Harness {
             log,
             session,
             worker_rx,
-            worker: Worker::new(session_tx, remote.clone()),
+            worker: Worker::new(session_tx, remote.clone(), worker_tx),
             remote,
             server_files: Vec::new(),
             held: Vec::new(),
@@ -177,6 +177,20 @@ impl Harness {
         reader.join().unwrap().unwrap()
     }
 
+    /// Publishes the server's files (mounting them on Linux, downloading them on macOS); this
+    /// thread carries the PDUs meanwhile.
+    fn publish(&mut self, listing: Listing) -> std::io::Result<Option<Vec<PathBuf>>> {
+        let remote = self.remote.clone();
+        let publisher = std::thread::spawn(move || remote.publish(&listing));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !publisher.is_finished() {
+            assert!(Instant::now() < deadline, "publishing timed out");
+            self.pump(Vec::new(), Vec::new());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        publisher.join().unwrap()
+    }
+
     fn held_listing(&mut self) -> Option<Listing> {
         let i = (self.held.iter()).position(|m| matches!(m, WorkerMsg::RemoteFiles(_)))?;
         match self.held.remove(i) {
@@ -224,7 +238,7 @@ fn handshake_completes_with_an_empty_local_clipboard() {
 }
 
 #[test]
-fn remote_files_are_read_through_the_mount() {
+fn remote_files_are_read_through_the_mount_or_download() {
     let mut harness = Harness::connect();
     let big: Vec<u8> = (0..200_000u32).map(|i| (i % 253) as u8).collect();
     harness.server_files = vec![Vec::new(), big.clone(), b"hi".to_vec()];
@@ -241,12 +255,13 @@ fn remote_files_are_read_through_the_mount() {
     let listing = harness
         .held_listing()
         .expect("the file list reached the worker");
-    let paths = match harness.remote.publish(&listing) {
+    let paths = match harness.publish(listing) {
         Ok(paths) => paths.unwrap(),
-        Err(e) => {
+        Err(e) if cfg!(target_os = "linux") => {
             eprintln!("skipping: can't mount FUSE here ({e})");
             return;
         }
+        Err(e) => panic!("couldn't download the remote files: {e}"),
     };
     let names: Vec<_> = paths.iter().map(|p| p.file_name().unwrap()).collect();
     assert_eq!(names, ["Reports", "note.txt"]);

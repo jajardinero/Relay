@@ -1,5 +1,10 @@
 //! Shared GPU compositor. The session thread submits offscreen work; the UI samples
-//! the completed desktop. Video pixels decode via VA-API on the GPU.
+//! the completed desktop. Video decodes in hardware (VA-API on Linux, VideoToolbox on macOS)
+//! and is converted to RGB on the GPU.
+#[cfg(target_os = "linux")]
+mod import;
+#[cfg(target_os = "macos")]
+#[path = "import_macos.rs"]
 mod import;
 
 use std::collections::VecDeque;
@@ -8,13 +13,14 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context, ensure};
+#[cfg(target_os = "linux")]
 use ash::vk;
 use parking_lot::{Mutex, RwLock};
 use wgpu::util::DeviceExt;
 
 use crate::session::framebuffer::Rect;
 use crate::session::gfx::avc444::Layout;
-use crate::session::gfx::vaapi::HardwareFrame;
+use crate::session::gfx::hw::{self, HardwareFrame};
 
 pub struct GpuImage {
     pub texture: wgpu::Texture,
@@ -44,7 +50,8 @@ const PROGRESSIVE_WORKGROUP_BYTES: u32 = 2 * 4096 * 4;
 pub struct GpuContext {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
-    /// The VA-API render node for this adapter; none when decoded frames can't be imported.
+    /// The hardware decoder's device: the VA-API render node for this adapter on Linux,
+    /// `VideoToolbox` on macOS. None when decoded frames can't be brought to this device.
     pub render_node: Option<String>,
     pending: Mutex<VecDeque<wgpu::SubmissionIndex>>,
     batch: Mutex<Batch>,
@@ -206,11 +213,14 @@ pub struct Store444 {
     color: [[f32; 4]; 4],
 }
 
-/// Enable foreign queue ownership transfers in addition to wgpu's DMA-BUF
-/// features. Fall back to ordinary device creation if the driver lacks interop.
-async fn open_device(adapter: &wgpu::Adapter) -> anyhow::Result<(wgpu::Device, wgpu::Queue)> {
-    let features = wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF;
-    let mut desc = wgpu::DeviceDescriptor {
+/// The graphics API the compositor runs on.
+#[cfg(target_os = "linux")]
+const BACKENDS: wgpu::Backends = wgpu::Backends::VULKAN;
+#[cfg(target_os = "macos")]
+const BACKENDS: wgpu::Backends = wgpu::Backends::METAL;
+
+fn device_descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+    wgpu::DeviceDescriptor {
         label: Some("Relay GPU"),
         required_limits: wgpu::Limits {
             max_texture_dimension_2d: 8192,
@@ -225,7 +235,31 @@ async fn open_device(adapter: &wgpu::Adapter) -> anyhow::Result<(wgpu::Device, w
             ..Default::default()
         },
         ..Default::default()
-    };
+    }
+}
+
+/// Metal needs no extensions: VideoToolbox frames are uploaded as ordinary textures.
+#[cfg(target_os = "macos")]
+async fn open_device(adapter: &wgpu::Adapter) -> anyhow::Result<(wgpu::Device, wgpu::Queue)> {
+    Ok(adapter.request_device(&device_descriptor(adapter)).await?)
+}
+
+/// Hardware decoding needs VideoToolbox's H.264 decoder; its frames reach any Metal device.
+#[cfg(target_os = "macos")]
+fn interop_node(_device: &wgpu::Device) -> anyhow::Result<String> {
+    ensure!(
+        hw::hardware_supported(),
+        "this Mac has no VideoToolbox hardware H.264 decoder"
+    );
+    Ok(hw::NAME.to_owned())
+}
+
+/// Enable foreign queue ownership transfers in addition to wgpu's DMA-BUF
+/// features. Fall back to ordinary device creation if the driver lacks interop.
+#[cfg(target_os = "linux")]
+async fn open_device(adapter: &wgpu::Adapter) -> anyhow::Result<(wgpu::Device, wgpu::Queue)> {
+    let features = wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF;
+    let mut desc = device_descriptor(adapter);
     let custom = if adapter.features().contains(features) {
         // SAFETY: HAL handles are borrowed only, and the added extension is
         // enumerated on this physical device before requesting it.
@@ -277,6 +311,7 @@ async fn open_device(adapter: &wgpu::Adapter) -> anyhow::Result<(wgpu::Device, w
 }
 
 /// The VA-API render node matching the device's adapter, when VA-API frames can be imported.
+#[cfg(target_os = "linux")]
 fn interop_node(device: &wgpu::Device) -> anyhow::Result<String> {
     ensure!(
         device
@@ -354,11 +389,11 @@ fn source_group(
 }
 
 impl GpuContext {
-    /// Creates an offscreen Vulkan GPU context for hardware video decoding and
-    /// GPU-accelerated RDP surface composition.
+    /// Creates an offscreen GPU context (Vulkan on Linux, Metal on macOS) for hardware video
+    /// decoding and GPU-accelerated RDP surface composition.
     pub fn new_headless() -> Option<Arc<Self>> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::VULKAN,
+            backends: BACKENDS,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
         let preference =
@@ -367,17 +402,13 @@ impl GpuContext {
             power_preference: preference,
             ..Default::default()
         }))
-        .map_err(|error| tracing::info!(%error, "GPU drawing unavailable: no Vulkan adapter"))
+        .map_err(|error| tracing::info!(%error, "GPU drawing unavailable: no GPU adapter"))
         .ok()?;
 
         let storage = wgpu::DownlevelFlags::VERTEX_STORAGE
             | wgpu::DownlevelFlags::FRAGMENT_STORAGE
             | wgpu::DownlevelFlags::COMPUTE_SHADERS;
-        if !adapter
-            .get_downlevel_capabilities()
-            .flags
-            .contains(storage)
-        {
+        if !adapter.get_downlevel_capabilities().flags.contains(storage) {
             tracing::info!("GPU drawing unavailable: no compute shaders or storage buffers");
             return None;
         }
@@ -405,7 +436,19 @@ impl GpuContext {
     pub fn render_node(&self) -> anyhow::Result<&str> {
         self.render_node
             .as_deref()
-            .context("Vulkan/VA-API interop unavailable")
+            .context("hardware decoder interop unavailable")
+    }
+
+    /// A new hardware H.264 decoder whose frames this device can convert.
+    pub fn new_decoder(&self) -> anyhow::Result<hw::Decoder> {
+        #[cfg(target_os = "linux")]
+        return hw::Decoder::new(self.render_node()?);
+        #[cfg(target_os = "macos")]
+        {
+            let device = self.render_node()?;
+            ensure!(device == hw::NAME, "unknown hardware decoder {device}");
+            hw::Decoder::new()
+        }
     }
 
     fn with_device(device: wgpu::Device, queue: wgpu::Queue, render_node: Option<String>) -> Self {
@@ -1643,10 +1686,23 @@ impl Drop for GpuContext {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::session::gfx::{
-        surface::{SrcFormat, Surface},
-        vaapi,
-    };
+    use crate::session::gfx::surface::{SrcFormat, Surface};
+
+    /// The OpenH264 the application loads, for reference encodes and decodes.
+    fn system_openh264() -> openh264::OpenH264API {
+        let library = crate::session::gfx::locate_openh264().unwrap();
+        // SAFETY: the soname 8 ABI the application's software decoder uses.
+        unsafe { openh264::OpenH264API::from_blob_path_unchecked(library) }.unwrap()
+    }
+
+    fn open_descriptors() -> usize {
+        let dir = if cfg!(target_os = "linux") {
+            "/proc/self/fd"
+        } else {
+            "/dev/fd"
+        };
+        std::fs::read_dir(dir).unwrap().count()
+    }
 
     pub(crate) fn simulate_failure(context: &GpuContext) {
         context
@@ -1657,7 +1713,7 @@ pub(crate) mod tests {
 
     pub(crate) fn context() -> anyhow::Result<Arc<GpuContext>> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::VULKAN,
+            backends: BACKENDS,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -1731,7 +1787,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_composition_matches_cpu_reference() {
         let context = context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -1790,7 +1846,7 @@ pub(crate) mod tests {
 
     /// Large uploads are copied in, small ones and fills are drawn; both keep their order.
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_large_uploads_keep_order_with_quads() {
         let context = context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -1824,7 +1880,7 @@ pub(crate) mod tests {
     /// Copies from other images join the quads; reads of the target itself (scrolls,
     /// snapshots) still see everything drawn before them.
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_copies_keep_order_with_quads() {
         let context = context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -1878,7 +1934,7 @@ pub(crate) mod tests {
     /// The cost of switching between target images: cache saves alternating with fills,
     /// each switch ending one render pass and starting another.
     #[test]
-    #[ignore = "requires a Vulkan GPU; reports the cost of switching target images"]
+    #[ignore = "requires a GPU; reports the cost of switching target images"]
     fn gpu_target_switch_throughput() {
         let context = context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -1922,7 +1978,7 @@ pub(crate) mod tests {
     /// Busy frames draw the same on the GPU as on the CPU: more quad data than the storage
     /// buffer first holds, and hundreds of switches between the surface and cache entries.
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_busy_frames_match_cpu() {
         let context = context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -1971,7 +2027,7 @@ pub(crate) mod tests {
     /// Progressive tiles reconstructed on the GPU equal the CPU's, for both DWTs and any
     /// coefficients: full-range ones exercise every 16-bit truncation and the clamping.
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_progressive_tiles_match_cpu() {
         use ironrdp_graphics::progressive::TileState;
         let context = context().unwrap();
@@ -2042,7 +2098,7 @@ pub(crate) mod tests {
     /// A busy 1080p lossless frame: a full progressive refresh, glyphs among cache hits, fills,
     /// a scroll and cache traffic, then composition onto the output.
     #[test]
-    #[ignore = "requires a Vulkan GPU; reports lossless composition cost per frame"]
+    #[ignore = "requires a GPU; reports lossless composition cost per frame"]
     fn gpu_lossless_frame_throughput() {
         let context = context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -2123,15 +2179,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "requires a VA-API/Vulkan GPU; reports a synthetic 1080p comparison"]
+    #[ignore = "requires hardware H.264 decoding; reports a synthetic 1080p comparison"]
     fn hardware_software_latency_comparison() {
         use openh264::encoder::{BitRate, Encoder, EncoderConfig, VuiConfig};
         use openh264::formats::YUVBuffer;
-        fn api() -> openh264::OpenH264API {
-            // SAFETY: pinned system OpenH264 ABI.
-            unsafe { openh264::OpenH264API::from_blob_path_unchecked("/usr/lib/libopenh264.so.8") }
-                .unwrap()
-        }
+        let api = system_openh264;
         let context = context().unwrap();
         let (width, height) = (1920, 1080);
         let mut encoder = Encoder::with_api_config(
@@ -2160,7 +2212,7 @@ pub(crate) mod tests {
                     .to_vec(),
             );
         }
-        let mut hardware = vaapi::Decoder::new(context.render_node().unwrap()).unwrap();
+        let mut hardware = context.new_decoder().unwrap();
         let mut software = openh264::decoder::Decoder::with_api_config(
             api(),
             openh264::decoder::DecoderConfig::new(),
@@ -2217,17 +2269,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "requires VA-API H.264 decoding, Vulkan DMA-BUF import, and system OpenH264"]
+    #[ignore = "requires hardware H.264 decoding (VA-API or VideoToolbox) and system OpenH264"]
     fn hardware_avc444_matches_software() {
         use crate::session::gfx::avc444::tests::{picture, split};
         use crate::session::gfx::avc444::{Planes, Yuv444};
         use openh264::encoder::{BitRate, Encoder, EncoderConfig, FrameRate, UsageType};
         use openh264::formats::{YUVBuffer, YUVSource as _};
         let context = context().unwrap();
-        // SAFETY: matches the ABI used by the application's software decoder.
-        let api = || unsafe {
-            openh264::OpenH264API::from_blob_path_unchecked("/usr/lib/libopenh264.so.8").unwrap()
-        };
+        let api = system_openh264;
         for layout in [Layout::V1, Layout::V2] {
             for (w, h) in [(64usize, 64usize), (98, 82)] {
                 // One stream carries both views, as in RDP.
@@ -2237,7 +2286,7 @@ pub(crate) mod tests {
                     .max_frame_rate(FrameRate::from_hz(60.0))
                     .skip_frames(false);
                 let mut encoder = Encoder::with_api_config(api(), config).unwrap();
-                let mut hardware = vaapi::Decoder::new(context.render_node().unwrap()).unwrap();
+                let mut hardware = context.new_decoder().unwrap();
                 let mut software = openh264::decoder::Decoder::with_api_config(
                     api(),
                     openh264::decoder::DecoderConfig::new(),
@@ -2298,26 +2347,19 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "requires VA-API H.264 decoding, Vulkan DMA-BUF import, and system OpenH264"]
+    #[ignore = "requires hardware H.264 decoding (VA-API or VideoToolbox) and system OpenH264"]
     fn hardware_decode_import_and_reset() {
         use openh264::encoder::{Encoder, EncoderConfig, VuiConfig};
         use openh264::formats::YUVBuffer;
         let context = context().unwrap();
         eprintln!("Testing GPU decoder on {}", context.render_node().unwrap());
-        // SAFETY: matches the ABI used by the application's software decoder.
-        let api =
-            unsafe { openh264::OpenH264API::from_blob_path_unchecked("/usr/lib/libopenh264.so.8") }
-                .unwrap();
+        let api = system_openh264();
         let mut encoder =
             Encoder::with_api_config(api, EncoderConfig::new().vui(VuiConfig::bt601())).unwrap();
-        let initial_fds = std::fs::read_dir("/proc/self/fd").unwrap().count();
+        let initial_fds = open_descriptors();
         for (width, height) in [(64, 64), (98, 82), (64, 64)] {
-            let mut decoder = vaapi::Decoder::new(context.render_node().unwrap()).unwrap();
-            // SAFETY: same known system ABI as the encoder above.
-            let api = unsafe {
-                openh264::OpenH264API::from_blob_path_unchecked("/usr/lib/libopenh264.so.8")
-            }
-            .unwrap();
+            let mut decoder = context.new_decoder().unwrap();
+            let api = system_openh264();
             let mut software = openh264::decoder::Decoder::with_api_config(
                 api,
                 openh264::decoder::DecoderConfig::new(),
@@ -2363,7 +2405,7 @@ pub(crate) mod tests {
             .device
             .poll(wgpu::PollType::wait_indefinitely())
             .unwrap();
-        let final_fds = std::fs::read_dir("/proc/self/fd").unwrap().count();
+        let final_fds = open_descriptors();
         assert!(
             final_fds <= initial_fds + 4,
             "descriptor leak: {initial_fds} -> {final_fds}"

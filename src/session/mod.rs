@@ -4,6 +4,20 @@
 //! events come back over a std channel (each one wakes the UI event loop), and decoded pixels
 //! are shared through [`SharedFrame`].
 
+/// The hardware H.264 decoder's name, as a literal for `concat!`.
+#[cfg(target_os = "linux")]
+macro_rules! hardware_decoder {
+    () => {
+        "VA-API"
+    };
+}
+#[cfg(target_os = "macos")]
+macro_rules! hardware_decoder {
+    () => {
+        "VideoToolbox"
+    };
+}
+
 mod active;
 mod clipboard;
 mod connect;
@@ -193,8 +207,8 @@ pub struct Rendering {
 }
 
 impl Rendering {
-    /// Graphics pipeline: `hardware` means GPU surfaces and composition (with VA-API decoding
-    /// for H.264). `video` is the latest H.264 flavour decoded, if any.
+    /// Graphics pipeline: `hardware` means GPU surfaces and composition (with VA-API or
+    /// VideoToolbox decoding for H.264). `video` is the latest H.264 flavour decoded, if any.
     pub fn for_pipeline(hardware: bool, video: Option<Codec>, fallback: Option<String>) -> Self {
         Self {
             engine: if hardware { Engine::Gpu } else { Engine::Cpu },
@@ -229,10 +243,16 @@ impl Rendering {
 
     pub fn details(&self) -> &'static str {
         match (self.engine, self.codec) {
-            (Engine::Gpu, Codec::H264) => "H.264 decoded by VA-API; the picture stays on the GPU.",
-            (Engine::Gpu, Codec::H264Full) => {
-                "H.264 4:4:4 decoded by VA-API with full color detail; the picture stays on the GPU."
-            }
+            (Engine::Gpu, Codec::H264) => concat!(
+                "H.264 decoded by ",
+                hardware_decoder!(),
+                "; the picture stays on the GPU."
+            ),
+            (Engine::Gpu, Codec::H264Full) => concat!(
+                "H.264 4:4:4 decoded by ",
+                hardware_decoder!(),
+                " with full color detail; the picture stays on the GPU."
+            ),
             (Engine::Cpu, Codec::H264Full) => {
                 "H.264 4:4:4 decoded by OpenH264 on the CPU, with full color detail."
             }

@@ -7,8 +7,20 @@
 
 pub(crate) mod avc444;
 mod h264;
+pub(crate) mod nal;
 pub(crate) mod surface;
+#[cfg(target_os = "linux")]
 pub(crate) mod vaapi;
+#[cfg(target_os = "macos")]
+pub(crate) mod videotoolbox;
+
+#[cfg(test)]
+pub(crate) use h264::locate as locate_openh264;
+/// The platform's hardware H.264 decoder: VA-API on Linux, VideoToolbox on macOS.
+#[cfg(target_os = "linux")]
+pub(crate) use vaapi as hw;
+#[cfg(target_os = "macos")]
+pub(crate) use videotoolbox as hw;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -221,13 +233,13 @@ fn codec_name(codec: Codec1Type) -> &'static str {
     }
 }
 
-/// GPU surfaces and composition, plus VA-API decoding in the H.264 modes.
+/// GPU surfaces and composition, plus hardware decoding in the H.264 modes.
 struct HardwarePipeline {
     context: Arc<GpuContext>,
     error: Arc<Mutex<Option<String>>>,
     output: Option<Arc<GpuImage>>,
-    decoders: HashMap<u16, vaapi::Decoder>,
-    spare: Option<vaapi::Decoder>,
+    decoders: HashMap<u16, hw::Decoder>,
+    spare: Option<hw::Decoder>,
     /// Full color mode: each surface's 4:4:4 picture.
     stores: HashMap<u16, Store444>,
     annex_b: Vec<u8>,
@@ -262,12 +274,13 @@ impl GfxShared {
     ) -> Arc<Self> {
         let mut reason = previous_reason;
         let gpu = if hardware {
-            // Lossless-only sessions just draw on the GPU; the H.264 modes need VA-API too.
+            // Lossless-only sessions just draw on the GPU; the H.264 modes need the hardware
+            // decoder too.
             match context
                 .ok_or_else(|| anyhow::anyhow!("GPU unavailable"))
                 .and_then(|context| {
                     let decoder = if mode.uses_h264() {
-                        Some(vaapi::Decoder::new(context.render_node()?)?)
+                        Some(context.new_decoder()?)
                     } else {
                         None
                     };
@@ -292,7 +305,7 @@ impl GfxShared {
             None
         };
         let name = match (gpu.is_some(), mode.uses_h264()) {
-            (true, true) => "VA-API (waiting for H.264)",
+            (true, true) => concat!(hardware_decoder!(), " (waiting for H.264)"),
             (true, false) => "Software (RDP graphics), drawn on the GPU",
             (false, true) => "Software (OpenH264)",
             (false, false) => "Software (RDP graphics)",
@@ -1007,7 +1020,7 @@ impl Handler {
             if let std::collections::hash_map::Entry::Vacant(entry) = decoders.entry(surface_id) {
                 entry.insert(match spare.take() {
                     Some(decoder) => decoder,
-                    None => vaapi::Decoder::new(context.render_node()?)?,
+                    None => context.new_decoder()?,
                 });
             }
             let decoder = decoders.get_mut(&surface_id).expect("just inserted");
@@ -1020,7 +1033,7 @@ impl Handler {
             let store = stores.get_mut(&surface_id).expect("just inserted");
             for (stream, view) in views {
                 let rects = placed_regions(region_coordinates, &stream.rectangles, dest);
-                vaapi::annex_b(stream.data, annex_b)?;
+                nal::annex_b(stream.data, annex_b)?;
                 let frame = decoder
                     .decode(annex_b)?
                     .ok_or_else(|| anyhow::anyhow!("hardware decoder delayed an RDP picture"))?;
@@ -1090,11 +1103,11 @@ impl Handler {
         let Some(surface) = surfaces.get_mut(&surface_id) else {
             return Ok(());
         };
-        vaapi::annex_b(stream.data, &mut gpu.annex_b)?;
+        nal::annex_b(stream.data, &mut gpu.annex_b)?;
         if let std::collections::hash_map::Entry::Vacant(entry) = gpu.decoders.entry(surface_id) {
             entry.insert(match gpu.spare.take() {
                 Some(decoder) => decoder,
-                None => vaapi::Decoder::new(gpu.context.render_node()?)?,
+                None => gpu.context.new_decoder()?,
             });
         }
         let decoder = gpu.decoders.get_mut(&surface_id).expect("just inserted");
@@ -1116,7 +1129,11 @@ impl Handler {
         if !gpu.announced {
             gpu.announced = true;
             let node = gpu.context.render_node.as_deref().unwrap_or_default();
-            tracing::info!(node, "VA-API H.264 decoding active; frames remain on GPU");
+            tracing::info!(
+                node,
+                decoder = hw::NAME,
+                "hardware H.264 decoding active; frames remain on GPU"
+            );
             self.0.note_h264(false);
         }
         Ok(())
@@ -1316,7 +1333,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_lossless_progressive_reference_survives_context_changes() {
         let context = crate::gpu::tests::context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -1414,7 +1431,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_lossless_reshaped_glyphs_replace_stale_pixels() {
         let context = crate::gpu::tests::context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -1495,7 +1512,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_lossless_nscodec_replaces_black_rectangles() {
         let context = crate::gpu::tests::context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -2413,7 +2430,7 @@ mod tests {
     /// coefficients, as on CPU surfaces: full pictures for both DWTs, and FreeRDP's first and
     /// upgrade passes.
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_progressive_streams_match_cpu() {
         let context = crate::gpu::tests::context().unwrap();
         let error = Arc::new(Mutex::new(None));
@@ -2468,7 +2485,7 @@ mod tests {
     /// uploaded, or to coefficients the GPU reconstructs. Reports elapsed time, the session
     /// thread's CPU time and the whole process's (the decoding threads' too).
     #[test]
-    #[ignore = "requires a Vulkan GPU; reports progressive drawing cost"]
+    #[ignore = "requires a GPU; reports progressive drawing cost"]
     fn gpu_progressive_throughput() {
         let cpu_time = |clock| {
             let mut time = libc::timespec {

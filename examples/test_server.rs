@@ -352,10 +352,16 @@ impl GfxServerFactory for GfxFactory {
     }
 }
 
+/// The system OpenH264 (soname 8): the distribution's on Linux, Homebrew's on macOS.
+const OPENH264: &str = if cfg!(target_os = "macos") {
+    "/opt/homebrew/lib/libopenh264.8.dylib"
+} else {
+    "/usr/lib/libopenh264.so.8"
+};
+
 fn make_encoder(full: bool) -> anyhow::Result<Encoder> {
-    // SAFETY: the system library is OpenH264 2.6, the ABI the bindings target.
-    let api =
-        unsafe { openh264::OpenH264API::from_blob_path_unchecked("/usr/lib/libopenh264.so.8")? };
+    // SAFETY: the system library is OpenH264 2.x (soname 8), the ABI the bindings target.
+    let api = unsafe { openh264::OpenH264API::from_blob_path_unchecked(OPENH264)? };
     let config = EncoderConfig::new()
         .usage_type(UsageType::ScreenContentRealTime)
         .max_frame_rate(FrameRate::from_hz(60.0));

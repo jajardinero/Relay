@@ -3,7 +3,7 @@ name = "relay"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
-description = "A fast, reliable remote desktop (RDP) and SSH client for Linux"
+description = "A fast, reliable remote desktop (RDP) and SSH client for Linux and macOS"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
@@ -24,9 +24,6 @@ ironrdp-displaycontrol = "0.8"
 gpui-kit = "0.10.0"
 wgpu = "30"
 pollster = "1"
-
-ash = "0.38"
-wgpu-hal = { version = "30", features = ["vulkan"] }
 
 # Runtime & utilities
 tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros", "io-util"] }
@@ -62,22 +59,29 @@ ironrdp-rdpsnd = "0.9"
 ironrdp-rdpsnd-native = { version = "0.7", default-features = false }
 ironrdp-rdpdr = "0.7"
 ironrdp-rdpdr-native = "0.7"
-arboard = { version = "3.6", default-features = false, features = ["wayland-data-control", "image-data"] }
+arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
-# Copied files: arboard can't offer several MIME types or read CRLF uri-lists; remote files
-# are served through FUSE (mounted with the fuse3 package's fusermount3, no libfuse linking).
-wl-clipboard-rs = "0.9"
-fuser = { version = "0.18", default-features = false }
-wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 raw-window-handle = "0.6"
-wayland-client = "0.31"
-wayland-backend = { version = "0.3", features = ["client_system"] }
 ironrdp-rdpfile = "0.1"
 ironrdp-propertyset = "0.1"
 rfd = "0.17"
 
 # SSH: RusSSH's vault, sessions and terminal (a git submodule, also built as its own app).
 russsh = { path = "crates/russsh" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Vulkan import of VA-API's DMA-BUF frames.
+ash = "0.38"
+wgpu-hal = { version = "30", features = ["vulkan"] }
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control", "image-data"] }
+# Copied files: arboard can't offer several MIME types or read CRLF uri-lists; remote files
+# are served through FUSE (mounted with the fuse3 package's fusermount3, no libfuse linking).
+wl-clipboard-rs = "0.9"
+fuser = { version = "0.18", default-features = false }
+# Passing system shortcuts through to the remote computer.
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
 
 [build-dependencies]
 cc = "1"

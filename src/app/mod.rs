@@ -1,9 +1,15 @@
 //! The native shell: GPUI Kit application, window lifecycle, wake signaling and input helpers.
 
 pub mod gpu;
+#[cfg(target_os = "linux")]
+pub mod inhibit;
+#[cfg(not(target_os = "linux"))]
+#[path = "inhibit_unsupported.rs"]
 pub mod inhibit;
 pub mod input;
 pub mod keymap;
+#[cfg(target_os = "macos")]
+mod menu;
 
 use std::sync::Arc;
 
@@ -55,6 +61,8 @@ pub fn run(launch: Option<LaunchRequest>) -> anyhow::Result<()> {
             gpui_kit::init(cx);
             crate::ui::theme::install_fonts(cx);
             crate::ui::ssh::init(cx);
+            #[cfg(target_os = "macos")]
+            menu::install(cx);
 
             let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
             let options = WindowOptions {

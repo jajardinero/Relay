@@ -4,6 +4,8 @@ Back to the [README](../README.md).
 
 ## Build from source
 
+### Linux
+
 Use the Rust toolchain in `rust-toolchain.toml`, a C compiler, and `pkg-config`.
 Install the system libraries and development headers for FFmpeg (`libavcodec`
 and `libavutil`), VA-API (`libva` and `libva-drm`), Wayland, xkbcommon (including
@@ -28,6 +30,27 @@ DMA-BUF import, the exported DRM format modifiers, and foreign queue ownership.
 The VA-API render node is matched to the Vulkan adapter, avoiding cross-GPU
 frame transfers. Unsupported adapters and layouts fall back automatically.
 
+### macOS (Apple silicon)
+
+Install the Xcode Command Line Tools (`xcode-select --install`), Rust (for
+example `brew install rustup && rustup default stable`), and OpenH264 for the
+software fallback:
+
+```sh
+brew install openh264
+git submodule update --init
+cargo build --release
+./target/release/relay
+```
+
+No FFmpeg or VA-API is needed: H.264 decodes in hardware through VideoToolbox,
+which every Apple silicon Mac has, and the GPU work runs on Metal. OpenH264
+(`libopenh264.8.dylib`, from Homebrew or bundled in the app) is only used when
+hardware decoding is turned off or fails. Copied files reach the remote
+computer as on Linux; files copied on the remote computer are downloaded to a
+private temporary folder and then placed on the pasteboard, since macOS has no
+FUSE without a third-party kernel extension.
+
 ## Validation
 
 ```sh
@@ -39,8 +62,9 @@ cargo clippy --all-targets
 bash scripts/test-package-cache.sh
 ```
 
-The following tests require actual GPU access. The RDP integration test also
-requires a running Wayland compositor and the built test-server example. It
+The following tests require actual GPU access (Vulkan on Linux, Metal on macOS).
+The RDP integration test also requires the built test-server example (and, on
+Linux, a running Wayland compositor). It
 launches local test servers with test credentials and uses an in-memory
 certificate store; it does not modify saved hosts.
 
@@ -66,6 +90,44 @@ and recovery after an injected hardware failure. A synthetic 1080p test also
 reports elapsed frame time and decoding-thread CPU time for both paths.
 The GPUI interface reads each displayed GPU frame back to system memory (see
 Current limitations in the README); the tests also read back, for pixel comparisons.
+
+## macOS app
+
+On an Apple silicon Mac, build `Relay.app` and a disk image with:
+
+```sh
+scripts/package-macos.sh
+```
+
+It needs the build tools above and the macOS tools it uses (`codesign`,
+`hdiutil`, `iconutil`, `qlmanage`, `sips`), all part of macOS and its Command Line
+Tools. It builds with the locked dependencies, bundles Homebrew's OpenH264 in
+`Contents/Frameworks` (or the dylib named by `RELAY_OPENH264`) with its license,
+renders the icon from `packaging/common/relay.svg`, and leaves `Relay.app` and
+`Relay-<version>-arm64.dmg` in `dist/macos`. It installs nothing.
+
+Without further settings the app is signed ad hoc, which is enough on the Mac
+that built it. On other Macs Gatekeeper blocks it until it is allowed in
+**System Settings → Privacy & Security** (or with
+`xattr -d com.apple.quarantine /Applications/Relay.app`). To distribute it, sign
+with a Developer ID and notarize:
+
+```sh
+RELAY_CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
+RELAY_NOTARY_PROFILE=relay-notary \
+RELAY_BUNDLE_ID=com.example.relay \
+scripts/package-macos.sh
+```
+
+`RELAY_NOTARY_PROFILE` names credentials stored with
+`xcrun notarytool store-credentials`. Developer ID builds use the hardened
+runtime with `packaging/macos/entitlements.plist`, which allows loading an
+OpenH264 build signed by someone else (`RELAY_OPENH264`). The minimum macOS
+version is 12.
+
+Settings, saved hosts and the SSH vault live in
+`~/Library/Application Support/relay`, logs in its `logs` folder, and passwords
+in the login keychain.
 
 ## Linux packages
 

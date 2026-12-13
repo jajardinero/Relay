@@ -23,13 +23,13 @@ impl Server {
             .local_addr()
             .unwrap()
             .port();
+        // `target/<profile>/examples`, however deep Cargo puts the test binary below it.
         let binary = std::env::current_exe()
             .unwrap()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join("examples/test_server");
+            .ancestors()
+            .map(|dir| dir.join("examples/test_server"))
+            .find(|path| path.is_file())
+            .expect("build the test_server example first");
         let mut child = Command::new(binary)
             .args(args)
             .args(["--port", &port.to_string()])

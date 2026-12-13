@@ -413,7 +413,7 @@ impl RelayApp {
             dirty = true;
         }
 
-        // Update Wayland shortcut inhibitor.
+        // Pass system shortcuts to the remote computer (Wayland only).
         let capture = self.wants_shortcut_capture(window);
         if let Some(inhibitor) = &mut self.inhibitor {
             inhibitor.set(capture);

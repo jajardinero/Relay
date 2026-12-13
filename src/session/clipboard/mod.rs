@@ -2,12 +2,13 @@
 //!
 //! The CLIPRDR backend is called from inside the protocol stack and must not block, so all
 //! local clipboard access happens on a worker thread (Wayland data-control through `arboard`
-//! and `wl-clipboard-rs`). Replies to the server go back through the session's own command
-//! channel.
+//! and `wl-clipboard-rs` on Linux, NSPasteboard through `arboard` on macOS). Replies to the
+//! server go back through the session's own command channel.
 //!
 //! - Remote → local: when the server announces new clipboard contents we fetch them right away
 //!   (text, PNG or DIB) and place them on the local clipboard. For copied files only the list
-//!   is fetched; contents are fetched as they're read (see `remote_files`).
+//!   is fetched; on Linux contents are fetched as they're read, on macOS they're downloaded
+//!   first (see `remote_files`).
 //! - Local → remote: when the window gains focus (and every couple of seconds while it has it)
 //!   we look at the local clipboard and announce it to the server if it changed. The data is
 //!   sent when the remote side actually pastes (see `local_files` for files).
@@ -16,10 +17,12 @@ mod local_files;
 #[cfg(test)]
 mod protocol_tests;
 mod remote_files;
+#[cfg(target_os = "linux")]
 mod uri_list;
 
 use std::collections::HashMap;
 use std::hash::{Hash as _, Hasher as _};
+#[cfg(target_os = "linux")]
 use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
@@ -32,6 +35,7 @@ use ironrdp_cliprdr::pdu::{
 };
 use ironrdp_core::impl_as_any;
 use tokio::sync::mpsc::UnboundedSender;
+#[cfg(target_os = "linux")]
 use wl_clipboard_rs::{copy, paste};
 
 use self::local_files::{LocalFiles, OpenFile};
@@ -71,6 +75,9 @@ enum WorkerMsg {
     SetLocal(Kind, Vec<u8>),
     /// The server's copied files, ready to place on the local clipboard.
     RemoteFiles(Listing),
+    /// The server's copied files have been downloaded here.
+    #[cfg(target_os = "macos")]
+    Downloaded(Vec<PathBuf>),
     /// The server wants the size or part of a file we offered.
     FileContents(FileContentsRequest),
     /// The server keeps a snapshot of the files we offered, or releases it.
@@ -88,7 +95,7 @@ impl ClipboardWorker {
     pub fn spawn(session: UnboundedSender<SessionCmd>) -> Self {
         let (tx, rx) = mpsc::channel();
         let remote = Arc::new(RemoteFiles::new(session.clone()));
-        let worker = Worker::new(session, remote.clone());
+        let worker = Worker::new(session, remote.clone(), tx.clone());
         let spawned = std::thread::Builder::new()
             .name("clipboard".into())
             .spawn(move || worker.run(rx));
@@ -283,6 +290,9 @@ enum Copied {
 
 struct Worker {
     session: UnboundedSender<SessionCmd>,
+    /// For downloads to report back (macOS).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    tx: mpsc::Sender<WorkerMsg>,
     clipboard: Option<arboard::Clipboard>,
     /// What we last announced (or received), to avoid echoing the same content back and forth.
     last_hash: Option<u64>,
@@ -297,9 +307,14 @@ struct Worker {
 }
 
 impl Worker {
-    fn new(session: UnboundedSender<SessionCmd>, remote: Arc<RemoteFiles>) -> Self {
+    fn new(
+        session: UnboundedSender<SessionCmd>,
+        remote: Arc<RemoteFiles>,
+        tx: mpsc::Sender<WorkerMsg>,
+    ) -> Self {
         Self {
             session,
+            tx,
             clipboard: None,
             last_hash: None,
             current: None,
@@ -341,7 +356,9 @@ impl Worker {
             WorkerMsg::Files(enabled) => self.files_enabled = enabled,
             WorkerMsg::Provide(format) => self.provide(format),
             WorkerMsg::SetLocal(kind, data) => self.set_local(kind, &data),
-            WorkerMsg::RemoteFiles(listing) => self.set_local_files(&listing),
+            WorkerMsg::RemoteFiles(listing) => self.set_local_files(listing),
+            #[cfg(target_os = "macos")]
+            WorkerMsg::Downloaded(paths) => self.place_files(paths),
             WorkerMsg::FileContents(request) => self.provide_file_contents(&request),
             WorkerMsg::Lock(id) => {
                 if let Some(files) = &self.files
@@ -410,7 +427,8 @@ impl Worker {
 
     /// Reads the local clipboard's file list, if the server can take files. arboard can't be
     /// used: it leaves the `\r` of CRLF-separated lists (as GTK writes them) in the paths.
-    fn copied_files(&self) -> Copied {
+    #[cfg(target_os = "linux")]
+    fn copied_files(&mut self) -> Copied {
         if !self.files_enabled {
             return Copied::None;
         }
@@ -426,7 +444,23 @@ impl Worker {
         if pipe.read_to_end(&mut data).is_err() {
             return Copied::None;
         }
-        let paths = uri_list::parse(&data);
+        self.classify(uri_list::parse(&data))
+    }
+
+    /// Reads the local clipboard's file URLs (NSPasteboard), if the server can take files.
+    #[cfg(target_os = "macos")]
+    fn copied_files(&mut self) -> Copied {
+        if !self.files_enabled {
+            return Copied::None;
+        }
+        let Some(clipboard) = self.clipboard() else {
+            return Copied::None;
+        };
+        let paths = clipboard.get().file_list().unwrap_or_default();
+        self.classify(paths)
+    }
+
+    fn classify(&self, paths: Vec<PathBuf>) -> Copied {
         if paths.is_empty() {
             Copied::None
         } else if paths.iter().any(|p| self.remote.owns(p)) {
@@ -449,8 +483,9 @@ impl Worker {
     }
 
     /// Places the server's copied files on the local clipboard, as paths into our filesystem.
-    fn set_local_files(&mut self, listing: &Listing) {
-        let paths = match self.remote.publish(listing) {
+    #[cfg(target_os = "linux")]
+    fn set_local_files(&mut self, listing: Listing) {
+        let paths = match self.remote.publish(&listing) {
             Ok(Some(paths)) if !paths.is_empty() => paths,
             Ok(_) => return,
             Err(e) => {
@@ -474,6 +509,47 @@ impl Worker {
         options.clipboard(copy::ClipboardType::Regular);
         if let Err(e) = options.copy_multi(sources) {
             tracing::warn!(error = %e, "couldn't set the local clipboard");
+            return;
+        }
+        tracing::debug!(
+            count = paths.len(),
+            "placed the remote computer's files on the clipboard"
+        );
+        let local = Local::Files(paths);
+        self.last_hash = Some(hash_local(&local));
+        self.current = Some(local);
+    }
+
+    /// Downloads the server's copied files on a thread of their own (the worker keeps serving
+    /// the clipboard meanwhile), then places them on the pasteboard.
+    #[cfg(target_os = "macos")]
+    fn set_local_files(&mut self, listing: Listing) {
+        let remote = self.remote.clone();
+        let tx = self.tx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("clipboard download".into())
+            .spawn(move || match remote.publish(&listing) {
+                Ok(Some(paths)) if !paths.is_empty() => {
+                    let _ = tx.send(WorkerMsg::Downloaded(paths));
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "couldn't download the remote computer's files");
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "couldn't start downloading the remote computer's files");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn place_files(&mut self, paths: Vec<PathBuf>) {
+        let Some(clipboard) = self.clipboard() else {
+            return;
+        };
+        if let Err(e) = clipboard.set().file_list(&paths) {
+            tracing::warn!(error = %e, "couldn't set the local clipboard");
+            self.clipboard = None;
             return;
         }
         tracing::debug!(

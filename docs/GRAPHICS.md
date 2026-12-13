@@ -46,7 +46,20 @@ stream fails, Relay reconnects with hardware disabled for that session, obtainin
 a fresh keyframe. Persistent software graphics failures retain the existing
 compatible-graphics recovery. Sharp Text and Compatible modes retain their
 codec preferences; Compatible mode's classic updates always decode on the CPU.
-Hardware backends other than VA-API are not implemented.
+Hardware backends other than VA-API (Linux) and VideoToolbox (macOS) are not
+implemented.
+
+On macOS the path is:
+
+```text
+H.264 → VideoToolbox → NV12 CVPixelBuffer → plane upload to Metal textures
+      → the same GPU YUV conversion, surfaces and caches as on Linux
+```
+
+Apple silicon shares one memory between CPU and GPU, so the planes are copied
+straight from the decoder's buffer. Colour metadata (matrix, range, chroma
+siting) is read from the stream's SPS exactly as FFmpeg reports it on Linux. The
+session bar's details name VideoToolbox instead of VA-API.
 
 ### Full color (H.264 4:4:4)
 

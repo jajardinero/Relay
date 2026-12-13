@@ -1,4 +1,9 @@
 fn main() {
+    // macOS decodes H.264 through VideoToolbox (linked from Rust); only Linux builds the
+    // FFmpeg/VA-API bridge.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") {
+        return;
+    }
     println!("cargo:rerun-if-changed=src/session/gfx/vaapi.c");
     let mut build = cc::Build::new();
     for name in ["libavcodec", "libavutil", "libva", "libva-drm"] {

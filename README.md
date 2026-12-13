@@ -1,6 +1,6 @@
 # Relay
 
-**A fast, low-latency RDP client for Linux, built for Wayland.**
+**A fast, low-latency RDP client for Linux (built for Wayland) and macOS on Apple silicon.**
 Written in Rust, with an interface built on [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui),
 the UI framework of the Zed editor.
 
@@ -9,6 +9,7 @@ the UI framework of the Zed editor.
 [![GPUI](https://img.shields.io/badge/UI-GPUI-6a5acd)](https://gpui-kit.com)
 [![Wayland](https://img.shields.io/badge/Wayland-native-yellow?logo=wayland)](https://wayland.freedesktop.org)
 [![Platform](https://img.shields.io/badge/platform-Linux%20x86__64%20%7C%20aarch64-lightgrey?logo=linux)](#downloads)
+[![macOS](https://img.shields.io/badge/macOS-Apple%20silicon-lightgrey?logo=apple)](#macos)
 
 Relay connects to Windows desktops and servers over the Remote Desktop Protocol. Video is
 decoded on the GPU, network writes aren't held back, and everything an RDP frame draws goes to
@@ -39,11 +40,11 @@ interface; the current GPUI interface hasn't been measured yet.
 
 | | How Relay does it |
 | --- | --- |
-| **Hardware video** | H.264 is decoded by your GPU through VA-API, shared with Vulkan as DMA-BUF and converted from YUV in shaders. The finished picture is then copied through system memory to the interface (see [Current limitations](#current-limitations)). |
+| **Hardware video** | H.264 is decoded by your GPU through VA-API, shared with Vulkan as DMA-BUF and converted from YUV in shaders. On macOS, VideoToolbox decodes it and Metal runs the same shaders. The finished picture is then copied through system memory to the interface (see [Current limitations](#current-limitations)). |
 | **One GPU submission per frame** | Fills, copies, cached bitmaps and decoded tiles are recorded together and submitted once at the end of each RDP frame, with a bound on outstanding GPU work. |
 | **GPU RemoteFX** | RemoteFX tiles are entropy-decoded in parallel on every CPU core; the wavelet transform and color conversion run in GPU compute shaders. |
 | **No network buffering delay** | `TCP_NODELAY` is set on the connection and input uses RDP fast-path, so keystrokes and mouse moves go out the moment they happen. |
-| **Native Wayland** | A native Wayland window (no XWayland), with dynamic resize: the remote desktop follows your window size. |
+| **Native windows** | A native Wayland window on Linux (no XWayland) and a native Metal-drawn window on macOS, with dynamic resize: the remote desktop follows your window size. |
 | **Written in Rust** | No garbage collector and no runtime pauses, with memory safety throughout. The protocol stack is [IronRDP](https://github.com/Devolutions/IronRDP), also in Rust. |
 | **GPU-drawn interface** | Built with [GPUI Kit](https://gpui-kit.com) on GPUI, which draws the whole window on the GPU. |
 
@@ -157,7 +158,8 @@ cargo run --release --example test_server -- --port 3390
   4:4:4 for sharp colored text), Sharp text (lossless only), and Compatible (classic RemoteFX for
   older servers). The
   session bar shows whether the GPU or CPU is drawing, and which codec is in use.
-- **Hardware video decoding** through VA-API, with automatic fallback to OpenH264 and to CPU drawing.
+- **Hardware video decoding** through VA-API on Linux and VideoToolbox on macOS, with automatic
+  fallback to OpenH264 and to CPU drawing.
 - **Dynamic resize**: the remote desktop follows the window. Fixed resolutions and scaling are also available.
 - **Clipboard**: text, images and files in both directions. Files copied in your file manager paste
   in Windows Explorer, and the other way round.
@@ -176,8 +178,8 @@ cargo run --release --example test_server -- --port 3390
   settings. SSH sessions open in tabs next to RDP sessions, in a GPU-drawn terminal.
   Ctrl+Shift+B opens the Appearance & session panel, Ctrl+= and Ctrl+- change the font size, and
   Ctrl+Shift+W closes the session. SSH hosts and keys are stored under `~/.config/relay/ssh` and
-  `~/.local/share/relay/ssh`, and passwords in the system keyring under `relay-ssh`, separately
-  from the standalone RusSSH app.
+  `~/.local/share/relay/ssh` (on macOS, `~/Library/Application Support/relay/ssh`), and passwords
+  in the system keyring under `relay-ssh`, separately from the standalone RusSSH app.
 
 ## Downloads
 
@@ -214,6 +216,14 @@ The AppImage bundles FFmpeg, OpenSSL and OpenH264. It needs glibc 2.39 or newer 
 Debian 13, Fedora 40 and later). If your system has no FUSE, start it with
 `--appimage-extract-and-run`.
 
+### macOS
+
+There's no macOS release download yet. On an Apple silicon Mac running macOS 12 or later,
+`scripts/package-macos.sh` builds `Relay.app` and a disk image (see
+[docs/BUILDING.md](docs/BUILDING.md#macos-app)). Hardware video decoding uses VideoToolbox,
+which every Apple silicon Mac has; the app bundles OpenH264 for the software fallback. Passwords
+are kept in the login keychain.
+
 ## Usage
 
 ```sh
@@ -235,6 +245,10 @@ matches a saved host uses that host's settings and saved password.
 System shortcuts such as Super and Alt+Tab go to the remote computer only in fullscreen.
 **Settings → Keyboard** changes this.
 
+On macOS, Option is Alt and Cmd is the Windows key, so the shortcuts above are
+Ctrl+Option+Enter, Ctrl+Option+Home and Ctrl+Option+End. Cmd+Q quits Relay and Cmd+H hides it.
+Shortcuts macOS keeps for itself, such as Cmd+Tab and Cmd+Space, stay with macOS.
+
 **Hosts.** **+ New host** opens the host editor. Each host has a **Quality** setting (Best,
 Balanced or Low bandwidth) that tells the server what kind of link you're on and sets visual
 effects to match, and a graphics mode under **Experience**. **Import .rdp file** opens a `.rdp`
@@ -244,7 +258,8 @@ lists any setting it can't use yet.
 
 **Snapshots.** In tile view, a host shows a snapshot of its screen, taken 10 seconds after a
 session's picture appears, every two minutes while it stays live, and when you close it.
-Snapshots are small PNGs in `~/.local/share/relay/previews`, **stored unencrypted**.
+Snapshots are small PNGs in `~/.local/share/relay/previews` (on macOS,
+`~/Library/Application Support/relay/previews`), **stored unencrypted**.
 **Settings → Desktop previews** turns them off and deletes them.
 
 **Passwords.** **Passwords**, below **+ New host**, manages credential profiles: named accounts
@@ -257,7 +272,9 @@ every host that uses it; deleting one asks first and makes its hosts prompt for 
 text, images and files go both ways. Copying a folder includes its contents (up to 20,000
 entries; links to other folders inside it are skipped). Files copied on the remote computer show
 up in a read-only folder under `$XDG_RUNTIME_DIR/relay` and are fetched only as they're read, so
-your file manager's copy dialog shows the transfer. **Shared folders** in the same section
+your file manager's copy dialog shows the transfer. On macOS they're downloaded in the background
+to a private temporary folder as soon as they're copied, and reach the pasteboard once complete
+(copies over 4 GiB aren't downloaded). **Shared folders** in the same section
 appear as drives under This PC on the remote computer.
 
 **TLS.** Relay prefers rustls. If a server needs compatibility ciphers, it retries once with
@@ -267,14 +284,18 @@ on **Allow legacy TLS** in the host's **Advanced** section. It's off by default,
 connection that uses it is logged as a warning. Enabling TLS 1.2 on the server is the better fix.
 Both backends use the same certificate approval and saved fingerprints.
 
-Logs are in `~/.local/state/relay/logs`. For how sessions are drawn, the `graphics traffic` log
+Logs are in `~/.local/state/relay/logs` (on macOS, `~/Library/Application Support/relay/logs`). For how sessions are drawn, the `graphics traffic` log
 lines, and diagnosing servers that don't send H.264, see [docs/GRAPHICS.md](docs/GRAPHICS.md).
 
 ## Current limitations
 
 Relay is young (0.2.x). Known gaps:
 
-- **Wayland only.** X11 sessions and XWayland aren't supported.
+- **On Linux, Wayland only.** X11 sessions and XWayland aren't supported.
+- **The macOS version is new.** It's for Apple silicon only, and so far has been tested against
+  Relay's local test server, not yet widely against Windows servers. Builds are signed ad hoc
+  unless you sign them with your own Developer ID (see [docs/BUILDING.md](docs/BUILDING.md#macos-app)).
+  System shortcuts (Cmd+Tab, Cmd+Space) can't be passed to the remote computer.
 - **ARM builds are Arch Linux ARM only, and untested on hardware.** The aarch64 package is
   built and its tests run under QEMU emulation; it hasn't been run on an ARM machine with a GPU.
   Other distributions get x86_64 packages only.
@@ -288,12 +309,13 @@ Relay is young (0.2.x). Known gaps:
   remote computer as different keys, and characters a US keyboard lacks (such as é) aren't sent.
 - **Not yet supported:** RD Gateway, RemoteApp, multiple monitors, smart cards, microphone,
   printer and USB redirection.
-- **Hardware decoding is VA-API only.** AMD and Intel work out of the box; NVIDIA needs
+- **On Linux, hardware decoding is VA-API only.** AMD and Intel work out of the box; NVIDIA needs
   `nvidia-vaapi-driver`. There's no NVDEC or Vulkan Video backend.
 - **The server chooses the codec.** Many Windows servers send RemoteFX or ClearCodec rather than
   H.264 unless their RDP policies enable it (see [docs/GRAPHICS.md](docs/GRAPHICS.md)).
 - **Clipboard file transfer is new** and hasn't yet been tested widely against Windows. Pasting
-  remote files needs `fuse3`, and works only while the session that copied them is connected.
+  remote files needs `fuse3` on Linux, and works only while the session that copied them is
+  connected (on macOS, the downloaded copies are removed when the session closes).
 - **Ubuntu 24.04** ships `libopenh264.so.7`, which Relay can't load. Software H.264 needs
   `libopenh264.so.8` (or use the AppImage, which bundles it). Hardware decoding is unaffected.
 - **Benchmarks come from one machine** and predate the GPUI interface. End-to-end input latency
@@ -314,7 +336,10 @@ cargo build --release
 ./target/release/relay
 ```
 
-Package builders for Debian/Ubuntu, Fedora, Arch Linux and AppImage, per-distribution
+On macOS you need only Rust, the Xcode Command Line Tools and, for the software fallback,
+`brew install openh264`: VideoToolbox and Metal replace FFmpeg, VA-API and Vulkan.
+
+Package builders for Debian/Ubuntu, Fedora, Arch Linux, AppImage and macOS, per-distribution
 dependency lists, and the test suite are described in [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Built with
@@ -322,8 +347,8 @@ dependency lists, and the test suite are described in [docs/BUILDING.md](docs/BU
 - [IronRDP](https://github.com/Devolutions/IronRDP): the RDP protocol stack, in Rust
 - [RusSSH](https://github.com/jajardinero/rustSHH) (in `crates/russsh`), on [russh](https://github.com/Eugeny/russh) and [alacritty_terminal](https://github.com/alacritty/alacritty): the SSH section
 - [GPUI Kit](https://gpui-kit.com), on the Zed editor's [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui): interface and windowing
-- [wgpu](https://wgpu.rs) and Vulkan: GPU drawing of the remote desktop
-- [FFmpeg](https://ffmpeg.org) with VA-API, and [OpenH264](https://www.openh264.org): H.264 decoding
+- [wgpu](https://wgpu.rs) with Vulkan (Linux) and Metal (macOS): GPU drawing of the remote desktop
+- [FFmpeg](https://ffmpeg.org) with VA-API, VideoToolbox, and [OpenH264](https://www.openh264.org): H.264 decoding
 - [Tokio](https://tokio.rs), [rustls](https://github.com/rustls/rustls) and OpenSSL: networking and TLS
 
 ## License

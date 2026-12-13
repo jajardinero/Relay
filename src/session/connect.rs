@@ -281,10 +281,10 @@ async fn open_tcp(host: &str, port: u16) -> Result<TcpStream, Failure> {
 
 /// Low latency for input, and a dead link noticed in ~30 s instead of minutes or hours.
 ///
-/// Keepalives cover an idle link, but Linux sends no probes while sent data is unacknowledged:
+/// Keepalives cover an idle link, but no probes are sent while sent data is unacknowledged:
 /// a mouse move during an outage would leave only the retransmission timeout (~15 min) to end
-/// the socket, with the session frozen until then. The user timeout bounds that case too, and
-/// also caps keepalive failure (tcp(7)).
+/// the socket, with the session frozen until then. The user timeout (`TCP_RXT_CONNDROPTIME` on
+/// macOS) bounds that case too, and also caps keepalive failure (tcp(7)).
 fn tune_socket(stream: &TcpStream) {
     if let Err(e) = stream.set_nodelay(true) {
         tracing::warn!(error = %e, "failed to set TCP_NODELAY");
@@ -297,8 +297,37 @@ fn tune_socket(stream: &TcpStream) {
     if let Err(e) = socket.set_tcp_keepalive(&keepalive) {
         tracing::warn!(error = %e, "failed to enable TCP keepalive");
     }
-    if let Err(e) = socket.set_tcp_user_timeout(Some(DEAD_LINK_TIMEOUT)) {
-        tracing::warn!(error = %e, "failed to set TCP_USER_TIMEOUT");
+    if let Err(e) = set_retransmission_timeout(stream) {
+        tracing::warn!(error = %e, "failed to bound TCP retransmissions");
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn set_retransmission_timeout(stream: &TcpStream) -> std::io::Result<()> {
+    socket2::SockRef::from(stream).set_tcp_user_timeout(Some(DEAD_LINK_TIMEOUT))
+}
+
+/// macOS's counterpart of `TCP_USER_TIMEOUT`: retransmissions stop and the connection drops
+/// after this many seconds (`TCP_RXT_CONNDROPTIME` in XNU's `netinet/tcp.h`).
+#[cfg(target_os = "macos")]
+fn set_retransmission_timeout(stream: &TcpStream) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd as _;
+    const TCP_RXT_CONNDROPTIME: libc::c_int = 0x80;
+    let seconds = DEAD_LINK_TIMEOUT.as_secs() as libc::c_int;
+    // SAFETY: a live socket and a c_int option value of the stated size.
+    let ret = unsafe {
+        libc::setsockopt(
+            stream.as_raw_fd(),
+            libc::IPPROTO_TCP,
+            TCP_RXT_CONNDROPTIME,
+            (&raw const seconds).cast(),
+            size_of::<libc::c_int>() as libc::socklen_t,
+        )
+    };
+    if ret == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
     }
 }
 

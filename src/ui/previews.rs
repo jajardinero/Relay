@@ -314,7 +314,7 @@ mod tests {
 
     /// A GPU frame's snapshot is its picture, read back and shrunk.
     #[test]
-    #[ignore = "requires a Vulkan GPU and access to /dev/dri"]
+    #[ignore = "requires a GPU (Vulkan on Linux, Metal on macOS)"]
     fn gpu_frames_are_captured() {
         use crate::session::framebuffer::Rect;
         let gpu = crate::gpu::tests::context().unwrap();
