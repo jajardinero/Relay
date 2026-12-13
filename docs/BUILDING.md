@@ -98,7 +98,7 @@ scripts/package-macos.sh
 ```
 
 It needs the build tools above and the macOS tools it uses (`codesign`,
-`hdiutil`, `iconutil`, `qlmanage`, `sips`), all part of macOS and its Command Line
+`hdiutil`, `iconutil`, `swift`, `sips`), all part of macOS and its Command Line
 Tools. It builds with the locked dependencies, bundles Homebrew's OpenH264 in
 `Contents/Frameworks` (or the dylib named by `RELAY_OPENH264`) with its license,
 renders the icon from `packaging/common/relay.svg`, and leaves `Relay.app` and

@@ -26,7 +26,7 @@ done
   printf 'This package targets Apple silicon Macs; run it on one.\n' >&2
   exit 1
 }
-for _relay_command in cargo rustc codesign hdiutil iconutil qlmanage sips awk sed; do
+for _relay_command in cargo rustc codesign hdiutil iconutil swift sips awk sed; do
   command -v "$_relay_command" >/dev/null || {
     printf 'Required build tool is missing: %s\n' "$_relay_command" >&2
     exit 1
@@ -77,21 +77,19 @@ sed -e "s|@VERSION@|$_relay_version|g" \
   "$_relay_root/packaging/macos/Info.plist.in" > "$_relay_app/Contents/Info.plist"
 printf 'APPL????' > "$_relay_app/Contents/PkgInfo"
 
-# The icon: the shared SVG rendered by Quick Look, then scaled into an iconset.
+# The icon: the shared SVG drawn at 1024x1024 on macOS's icon grid, then scaled into an iconset.
 _relay_iconset="$_relay_work/relay.iconset"
+_relay_icon="$_relay_work/relay-1024.png"
 mkdir -p -- "$_relay_iconset"
-if qlmanage -t -s 1024 -o "$_relay_work" "$_relay_root/packaging/common/relay.svg" >/dev/null 2>&1 \
-  && [[ -f $_relay_work/relay.svg.png ]]; then
-  for _relay_size in 16 32 128 256 512; do
-    sips -z $_relay_size $_relay_size "$_relay_work/relay.svg.png" \
-      --out "$_relay_iconset/icon_${_relay_size}x${_relay_size}.png" >/dev/null
-    sips -z $((_relay_size * 2)) $((_relay_size * 2)) "$_relay_work/relay.svg.png" \
-      --out "$_relay_iconset/icon_${_relay_size}x${_relay_size}@2x.png" >/dev/null
-  done
-  iconutil -c icns -o "$_relay_app/Contents/Resources/relay.icns" "$_relay_iconset"
-else
-  printf 'Note: could not render the icon; the app uses the generic one.\n' >&2
-fi
+swift "$_relay_root/packaging/macos/render-icon.swift" \
+  "$_relay_root/packaging/common/relay.svg" "$_relay_icon"
+for _relay_size in 16 32 128 256 512; do
+  sips -z $_relay_size $_relay_size "$_relay_icon" \
+    --out "$_relay_iconset/icon_${_relay_size}x${_relay_size}.png" >/dev/null
+  sips -z $((_relay_size * 2)) $((_relay_size * 2)) "$_relay_icon" \
+    --out "$_relay_iconset/icon_${_relay_size}x${_relay_size}@2x.png" >/dev/null
+done
+iconutil -c icns -o "$_relay_app/Contents/Resources/relay.icns" "$_relay_iconset"
 
 _relay_licenses="$_relay_app/Contents/Resources/licenses"
 mkdir -p -- "$_relay_licenses"
