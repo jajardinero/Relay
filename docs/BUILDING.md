@@ -14,8 +14,8 @@ and `libavutil`), VA-API (`libva` and `libva-drm`), Wayland, xkbcommon (includin
 The native decoder bridge compiles against the installed FFmpeg headers; it does
 not depend on handwritten Rust layouts for FFmpeg's versioned structures.
 
-The SSH section is the `russsh` crate in `crates/russsh` (formerly the standalone
-RusSSH app), built with the rest of Relay:
+The SSH section is the `russsh` crate in `crates/russsh` (the name is left over from the
+retired standalone RusSSH app), built with the rest of Relay:
 
 ```sh
 pkg-config --modversion libavcodec libavutil libva libva-drm

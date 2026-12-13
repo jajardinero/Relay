@@ -1,7 +1,7 @@
 //! SSH keys the user generated or imported.
 //!
-//! Metadata lives in `~/.config/russsh/keychain.toml`; each private key is an OpenSSH-format file
-//! in `~/.local/share/russsh/keys/<id>` readable only by the user, encrypted when it has a
+//! Metadata lives in `keychain.toml` in the config folder; each private key is an OpenSSH-format
+//! file in `keys/<id>` in the data folder (see [`super::paths`]), readable only by the user, encrypted when it has a
 //! passphrase. Passphrases themselves may be kept in the system keyring.
 
 use std::path::{Path, PathBuf};
@@ -60,7 +60,7 @@ pub enum ImportError {
     NeedsPassphrase,
     #[error("The passphrase is not correct")]
     WrongPassphrase,
-    #[error("This doesn't look like a private key RusSSH can read")]
+    #[error("This doesn't look like a private key Relay can read")]
     Unreadable,
 }
 

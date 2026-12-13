@@ -37,9 +37,9 @@ pub(super) fn ssh_failure(error: russh::Error) -> Failure {
         russh::Error::NoCommonAlgo { kind, ours, theirs } => Failure::new(
             "No common algorithm",
             format!(
-                "The server and RusSSH share no {kind:?} algorithm (server offers: {}).",
+                "The server and Relay share no {kind:?} algorithm (server offers: {}).",
                 theirs.join(", ")
-            ) + &format!(" RusSSH supports: {}.", ours.join(", ")),
+            ) + &format!(" Relay supports: {}.", ours.join(", ")),
         ),
         other => Failure::new("SSH error", other.to_string()),
     }
@@ -452,10 +452,10 @@ pub(super) async fn authenticate(
     Err(Failure::new(
         "Authentication failed",
         if accepted.is_empty() {
-            format!("{user}@{} rejected every method RusSSH tried.", p.host)
+            format!("{user}@{} rejected every method Relay tried.", p.host)
         } else {
             format!(
-                "{user}@{} rejected every method RusSSH tried (the server accepts: {accepted}). Check the username, password or key in the host settings.",
+                "{user}@{} rejected every method Relay tried (the server accepts: {accepted}). Check the username, password or key in the host settings.",
                 p.host
             )
         },

@@ -8050,7 +8050,6 @@ dependencies = [
  "anyhow",
  "async-channel",
  "chrono",
- "directories",
  "gpui-kit",
  "gpui-pre",
  "keyring",

@@ -1,10 +1,10 @@
-//! The SSH section: RusSSH's vault (hosts, keychain, known hosts and terminal settings) and its
-//! sessions, embedded in Relay.
+//! The SSH section: the vault (hosts, keychain, known hosts and terminal settings) and its
+//! sessions, from the `russsh` crate.
 //!
 //! The vault keeps its own files under `~/.config/relay/ssh` and `~/.local/share/relay/ssh`
 //! ([`crate::store::paths::ssh_dirs`]) and its passwords under the [`KEYRING_SERVICE`] keyring
 //! service. Relay draws the navigation (the rail's SSH
-//! section) and the tabs; RusSSH draws the pages and the sessions.
+//! section) and the tabs; the vault draws the pages and the sessions.
 
 use std::sync::Arc;
 
@@ -26,7 +26,7 @@ use super::{ActiveTab, RelayApp};
 pub const KEYRING_SERVICE: &str = "relay-ssh";
 
 /// App-wide setup, before the window opens: the terminal's and sessions' shortcuts and
-/// RusSSH's colors.
+/// the SSH section's colors.
 pub fn init(cx: &mut App) {
     cx.bind_keys(russsh::terminal::view::key_bindings());
     cx.bind_keys(russsh::ui::session_key_bindings());
@@ -34,7 +34,7 @@ pub fn init(cx: &mut App) {
     ssh_theme::set_palettes(palette(&theme::dark()), palette(&theme::light()), cx);
 }
 
-/// RusSSH's colors, taken from Relay's palette.
+/// The SSH section's colors, taken from Relay's palette.
 fn palette(p: &Palette) -> ssh_theme::Palette {
     ssh_theme::Palette {
         window: p.canvas,

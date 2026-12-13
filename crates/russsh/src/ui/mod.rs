@@ -1,9 +1,6 @@
-//! The RusSSH window: a title bar holding the Vault tab and session tabs, the vault (sidebar plus
-//! Hosts, Keychain, Known Hosts and Settings) and the active session.
-//!
-//! Another GPUI Kit app can embed the same view ([`RusSsh::embedded`]): it draws its own
-//! navigation and tabs, and asks this view for the vault pages ([`RusSsh::render_page`]) and the
-//! active session ([`RusSsh::render_session`]).
+//! The SSH vault (Hosts, Keychain, Known Hosts and Settings) and its sessions, as Relay shows
+//! them. Relay draws the navigation and tabs, and asks this view for the vault pages
+//! ([`RusSsh::render_page`]) and the active session ([`RusSsh::render_session`]).
 
 mod host_editor;
 mod hosts;
@@ -20,22 +17,16 @@ mod widgets;
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::sidebar::{Sidebar, SidebarMenu, SidebarMenuItem};
-use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{
-    ActiveTheme, Icon, Placement, Selectable as _, Sizable, TitleBar, WindowExt, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme, Placement, WindowExt, h_flex, v_flex};
 use gpui_kit::{prelude::*, *};
 use uuid::Uuid;
 
 use self::host_editor::{GroupEditor, HostEditor};
 use self::session::{ConnectRequest, SessionViewEvent};
 use self::session_panel::SessionPanelTab;
-use self::theme::Palette;
 use crate::ssh::{ConnectParams, KeySource, Wake};
 use crate::store::hosts::{DEFAULT_PORT, Group, Host, HostStore, Target, parse_target};
 use crate::store::keychain::Keychain;
@@ -46,47 +37,15 @@ use crate::store::settings::{AppSettings, MAX_FONT_SIZE, MIN_FONT_SIZE};
 use crate::terminal::colors;
 use crate::terminal::view::TermStyle;
 
-gpui_kit::actions!(
-    russsh,
-    [
-        NewTab,
-        CloseTab,
-        NextTab,
-        PrevTab,
-        TogglePanel,
-        ZoomIn,
-        ZoomOut,
-        ZoomReset,
-        Quit
-    ]
-);
-
-pub fn key_bindings() -> Vec<KeyBinding> {
-    vec![
-        KeyBinding::new("ctrl-shift-t", NewTab, None),
-        KeyBinding::new("ctrl-shift-w", CloseTab, None),
-        KeyBinding::new("ctrl-tab", NextTab, None),
-        KeyBinding::new("ctrl-shift-tab", PrevTab, None),
-        KeyBinding::new("ctrl-pagedown", NextTab, None),
-        KeyBinding::new("ctrl-pageup", PrevTab, None),
-        KeyBinding::new("ctrl-shift-b", TogglePanel, None),
-        KeyBinding::new("ctrl-=", ZoomIn, None),
-        KeyBinding::new("ctrl-+", ZoomIn, None),
-        KeyBinding::new("ctrl--", ZoomOut, None),
-        KeyBinding::new("ctrl-0", ZoomReset, None),
-        KeyBinding::new("ctrl-shift-q", Quit, None),
-    ]
-}
+gpui_kit::actions!(russsh, [CloseTab, TogglePanel, ZoomIn, ZoomOut, ZoomReset]);
 
 pub use self::session::key_bindings as session_key_bindings;
 pub use self::session::{SessionView, Status, TabId};
 
-/// The key context around the active session when RusSSH is embedded; see
-/// [`embedded_key_bindings`].
+/// The key context around the active session; see [`embedded_key_bindings`].
 pub const SESSION_CONTEXT: &str = "SshSession";
 
-/// Session shortcuts for an app that embeds RusSSH. They only apply inside a session, unlike the
-/// standalone app's [`key_bindings`], which are global.
+/// Session shortcuts. They only apply inside a session.
 pub fn embedded_key_bindings() -> Vec<KeyBinding> {
     let context = Some(SESSION_CONTEXT);
     vec![
@@ -99,27 +58,11 @@ pub fn embedded_key_bindings() -> Vec<KeyBinding> {
     ]
 }
 
-/// Whether RusSSH owns the window or lives inside another app's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    /// RusSSH's own window: its title bar, tabs, sidebar and theme.
-    Standalone,
-    /// Inside another app, which draws the navigation and tabs and owns the window title and the
-    /// GPUI Kit theme.
-    Embedded,
-}
-
 /// Sent when the shown session changes: a new session opened (`Some`), the user picked a session,
-/// or the last shown one closed (`None`, back to the vault). An embedding app follows it with its
-/// own tabs.
+/// or the last shown one closed (`None`, back to the vault). Relay follows it with its own tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VaultEvent {
     Activated(Option<TabId>),
-}
-
-/// Started from the command line: `russsh user@host:port`.
-pub struct LaunchRequest {
-    pub target: Target,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,7 +96,6 @@ struct SessionTab {
 }
 
 pub struct RusSsh {
-    mode: Mode,
     hosts: HostStore,
     keychain: Keychain,
     known: KnownHostStore,
@@ -172,7 +114,6 @@ pub struct RusSsh {
     panel_tab: SessionPanelTab,
     panel_font_view: bool,
     panel_fonts: Vec<settings::FontChoice>,
-    focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -205,40 +146,17 @@ pub fn local_username() -> String {
 impl EventEmitter<VaultEvent> for RusSsh {}
 
 impl RusSsh {
-    /// RusSSH as its own window.
-    pub fn new(
-        stores: Stores,
-        launch: Option<LaunchRequest>,
-        secrets: Secrets,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        Self::build(Mode::Standalone, stores, launch, secrets, window, cx)
-    }
-
-    /// RusSSH inside another app's window. The app draws the vault pages with
+    /// The vault inside Relay's window. Relay draws the vault pages with
     /// [`render_page`](Self::render_page) and the active session with
     /// [`render_session`](Self::render_session), switches with [`show_vault`](Self::show_vault)
     /// and [`activate`](Self::activate), and follows [`VaultEvent`]s. Its colors come from
-    /// [`theme::set_palettes`].
+    /// [`theme::set_palettes`]; the window title and the GPUI Kit theme stay Relay's.
     pub fn embedded(
         stores: Stores,
         secrets: Secrets,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::build(Mode::Embedded, stores, None, secrets, window, cx)
-    }
-
-    fn build(
-        mode: Mode,
-        stores: Stores,
-        launch: Option<LaunchRequest>,
-        secrets: Secrets,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let standalone = mode == Mode::Standalone;
         let Stores {
             hosts,
             keychain,
@@ -253,9 +171,6 @@ impl RusSsh {
         {
             tracing::warn!(font = %settings.font_family, "terminal font isn't installed, using the default");
             settings.font_family.clear();
-        }
-        if standalone {
-            theme::apply(settings.theme, window, cx);
         }
         colors::set_active(&settings.color_scheme);
 
@@ -301,17 +216,9 @@ impl RusSsh {
             ),
             cx.subscribe(&known_search, |_, _, _: &InputEvent, cx| cx.notify()),
         ];
-        if standalone {
-            subscriptions.push(cx.observe_window_appearance(window, |this, window, cx| {
-                if this.settings.theme == crate::store::settings::ThemePref::System {
-                    theme::apply(this.settings.theme, window, cx);
-                }
-            }));
-        }
         subscriptions.extend(settings_form.subscribe(window, cx));
 
-        let mut this = Self {
-            mode,
+        Self {
             hosts,
             keychain,
             known,
@@ -330,19 +237,8 @@ impl RusSsh {
             panel_tab: SessionPanelTab::Appearance,
             panel_font_view: false,
             panel_fonts,
-            focus: cx.focus_handle(),
             _subscriptions: subscriptions,
-        };
-
-        if let Some(launch) = launch {
-            this.quick_connect(launch.target, window, cx);
-        } else if standalone {
-            let search = this.search.clone();
-            window.defer(cx, move |window, cx| {
-                search.update(cx, |s, cx| s.focus(window, cx))
-            });
         }
-        this
     }
 
     pub(crate) fn term_style(&self, cx: &App) -> TermStyle {
@@ -363,9 +259,6 @@ impl RusSsh {
 
     /// Applies changed settings everywhere and saves them.
     pub(crate) fn settings_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.mode == Mode::Standalone {
-            theme::apply(self.settings.theme, window, cx);
-        }
         colors::set_active(&self.settings.color_scheme);
         let style = self.term_style(cx);
         let scrollback = self.settings.scrollback;
@@ -607,27 +500,12 @@ impl RusSsh {
     pub fn activate(&mut self, id: Option<TabId>, window: &mut Window, cx: &mut Context<Self>) {
         let id = id.filter(|id| self.tabs.iter().any(|t| t.id == *id));
         self.active = id;
-        let standalone = self.mode == Mode::Standalone;
-        match id.and_then(|id| self.tabs.iter().find(|t| t.id == id)) {
-            Some(tab) => {
-                let view = tab.view.clone();
-                if standalone {
-                    window.set_window_title(&format!(
-                        "{} — {}",
-                        view.read(cx).title(),
-                        crate::APP_NAME
-                    ));
-                }
-                view.update(cx, |view, cx| view.mark_seen(cx));
-                window.defer(cx, move |window, cx| {
-                    view.read(cx).focus_target(cx).focus(window, cx)
-                });
-            }
-            None if standalone => {
-                window.set_window_title(crate::APP_NAME);
-                self.focus.focus(window, cx);
-            }
-            None => {}
+        if let Some(tab) = id.and_then(|id| self.tabs.iter().find(|t| t.id == id)) {
+            let view = tab.view.clone();
+            view.update(cx, |view, cx| view.mark_seen(cx));
+            window.defer(cx, move |window, cx| {
+                view.read(cx).focus_target(cx).focus(window, cx)
+            });
         }
         cx.emit(VaultEvent::Activated(id));
         cx.notify();
@@ -663,26 +541,6 @@ impl RusSsh {
             self.activate(next, window, cx);
         }
         cx.notify();
-    }
-
-    fn cycle_tab(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        // Position 0 is the vault; sessions follow.
-        let count = self.tabs.len() + 1;
-        let current = match self.active {
-            None => 0,
-            Some(id) => self
-                .tabs
-                .iter()
-                .position(|t| t.id == id)
-                .map_or(0, |i| i + 1),
-        };
-        let next = if forward {
-            (current + 1) % count
-        } else {
-            (current + count - 1) % count
-        };
-        let id = (next > 0).then(|| self.tabs[next - 1].id);
-        self.activate(id, window, cx);
     }
 
     /// Shows a vault page (and no session).
@@ -1008,187 +866,6 @@ impl RusSsh {
                 })
         });
     }
-
-    // ---- Rendering --------------------------------------------------------------------------
-
-    fn render_tabs(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let selected = match self.active {
-            None => 0,
-            Some(id) => self
-                .tabs
-                .iter()
-                .position(|t| t.id == id)
-                .map_or(0, |i| i + 1),
-        };
-        let vault = Tab::new()
-            .label("Vault")
-            .prefix(div().pl_2().child(Icon::new(IconName::Vault).size_4()));
-        let sessions = self.tabs.iter().map(|tab| {
-            let view = tab.view.read(cx);
-            let id = tab.id;
-            let is_active = self.active == Some(id);
-            let dot = match view.status() {
-                Status::Connecting => p.muted,
-                Status::NeedsInput => p.warning,
-                // The active pill is accent-colored; keep the dot visible on it.
-                Status::Connected if is_active => rgb(0xffffff).into(),
-                Status::Connected => p.accent,
-                Status::Unread => p.success,
-                Status::Ended => p.danger,
-            };
-            Tab::new()
-                .label(truncate(&view.title(), 28))
-                .prefix(div().pl_2().child(div().size_2().rounded_full().bg(dot)))
-                .suffix(
-                    Button::new(("close-tab", id_number(id)))
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::X)
-                        .tab_stop(false)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.close_tab(id, window, cx);
-                        })),
-                )
-                .on_mouse_down(
-                    MouseButton::Middle,
-                    cx.listener(move |this, _, window, cx| this.close_tab(id, window, cx)),
-                )
-        });
-
-        h_flex()
-            .h_full()
-            .min_w_0()
-            .flex_1()
-            .items_center()
-            .child(
-                h_flex()
-                    .h_full()
-                    .min_w_0()
-                    .items_center()
-                    .gap_1()
-                    // Clicking a tab must not start a window drag, while empty space to the right still can.
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(
-                        TabBar::new("session-tabs")
-                            .pill()
-                            .min_w_0()
-                            .bg(p.window)
-                            .border_0()
-                            .selected_index(selected)
-                            .on_click(cx.listener(|this, index: &usize, window, cx| {
-                                let id = index
-                                    .checked_sub(1)
-                                    .and_then(|i| this.tabs.get(i))
-                                    .map(|t| t.id);
-                                this.activate(id, window, cx);
-                            }))
-                            .child(vault)
-                            .children(sessions),
-                    )
-                    .child(
-                        Button::new("new-tab")
-                            .ghost()
-                            .small()
-                            .icon(IconName::Plus)
-                            .tooltip("New connection (Ctrl+Shift+T)")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.show_vault(Page::Hosts, window, cx)
-                            })),
-                    ),
-            )
-            .child(div().flex_1())
-            .when(self.active.is_some(), |el| {
-                el.child(
-                    div()
-                        .pr_1()
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(
-                            Button::new("toggle-session-panel")
-                                .ghost()
-                                .small()
-                                .icon(IconName::PanelRight)
-                                .selected(self.panel_open)
-                                .tooltip("Appearance & session panel (Ctrl+Shift+B)")
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.toggle_session_panel(window, cx);
-                                })),
-                        ),
-                )
-            })
-    }
-
-    fn render_sidebar(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let item = |label: &'static str, icon: IconName, page: Page, cx: &mut Context<Self>| {
-            SidebarMenuItem::new(label)
-                .icon(icon)
-                .active(self.page == page)
-                .on_click(cx.listener(move |this, _, window, cx| this.show_vault(page, window, cx)))
-        };
-        Sidebar::new("vault-sidebar")
-            .w(px(224.))
-            .h_full()
-            .header(
-                h_flex()
-                    .gap_2p5()
-                    .px_1()
-                    .py_1()
-                    .child(widgets::tile(IconName::SquareTerminal, p.accent, 32.))
-                    .child(
-                        v_flex()
-                            .child(
-                                div()
-                                    .font_semibold()
-                                    .text_color(p.text)
-                                    .child(crate::APP_NAME),
-                            )
-                            .child(div().text_xs().text_color(p.muted).child("Personal vault")),
-                    ),
-            )
-            .child(
-                SidebarMenu::new()
-                    .child(item("Hosts", IconName::Server, Page::Hosts, cx))
-                    .child(item("Keychain", IconName::KeyRound, Page::Keychain, cx))
-                    .child(item(
-                        "Known Hosts",
-                        IconName::ShieldCheck,
-                        Page::KnownHosts,
-                        cx,
-                    )),
-            )
-            .footer(
-                h_flex()
-                    .id("settings-nav")
-                    .w_full()
-                    .gap_2()
-                    .px_2()
-                    .py_1p5()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .text_sm()
-                    .when(self.page == Page::Settings, |el| {
-                        el.bg(p.card_hover).font_medium()
-                    })
-                    .hover(|el| el.bg(p.card_hover))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.show_vault(Page::Settings, window, cx)
-                    }))
-                    .child(Icon::new(IconName::Settings).size_4())
-                    .child("Settings"),
-            )
-    }
-}
-
-fn id_number(id: TabId) -> u64 {
-    id.0
-}
-
-fn truncate(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        text.to_string()
-    } else {
-        text.chars().take(max - 1).collect::<String>() + "…"
-    }
 }
 
 impl RusSsh {
@@ -1260,60 +937,5 @@ impl RusSsh {
     /// Whether the Appearance & session panel is open beside sessions.
     pub fn session_panel_open(&self) -> bool {
         self.panel_open
-    }
-}
-
-impl Render for RusSsh {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = theme::palette(cx);
-        let body = match self.render_session(window, cx) {
-            Some(session) => session,
-            None => h_flex()
-                .size_full()
-                .child(self.render_sidebar(&p, cx))
-                .child(self.render_page(window, cx))
-                .into_any_element(),
-        };
-
-        v_flex()
-            .id("russsh")
-            .size_full()
-            .bg(p.window)
-            .text_color(p.text)
-            .text_sm()
-            .track_focus(&self.focus)
-            .on_action(
-                cx.listener(|this, _: &NewTab, window, cx| {
-                    this.show_vault(Page::Hosts, window, cx)
-                }),
-            )
-            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
-                if let Some(id) = this.active {
-                    this.close_tab(id, window, cx);
-                }
-            }))
-            .on_action(
-                cx.listener(|this, _: &NextTab, window, cx| this.cycle_tab(true, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &PrevTab, window, cx| this.cycle_tab(false, window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &TogglePanel, window, cx| {
-                this.toggle_session_panel(window, cx)
-            }))
-            .on_action(cx.listener(|this, _: &ZoomIn, window, cx| this.zoom(Some(1.0), window, cx)))
-            .on_action(
-                cx.listener(|this, _: &ZoomOut, window, cx| this.zoom(Some(-1.0), window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &ZoomReset, window, cx| this.zoom(None, window, cx)))
-            .on_action(cx.listener(|_, _: &Quit, _, cx| cx.quit()))
-            .child(
-                TitleBar::new()
-                    .h(px(44.))
-                    .bg(p.window)
-                    .border_color(p.window)
-                    .child(self.render_tabs(&p, cx)),
-            )
-            .child(div().flex_1().min_h_0().w_full().child(body))
     }
 }

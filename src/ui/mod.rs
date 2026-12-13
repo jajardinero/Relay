@@ -62,7 +62,7 @@ pub enum Hotkey {
 pub enum ActiveTab {
     Home,
     Session(TabId),
-    /// An SSH session, shown by the embedded RusSSH vault ([`ssh`]).
+    /// An SSH session, shown by the SSH vault ([`ssh`]).
     Ssh(russsh::ui::TabId),
 }
 

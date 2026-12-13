@@ -1,11 +1,8 @@
-//! RusSSH's palette: a deep navy dark theme (and a light variant) layered on GPUI Kit's theme.
-
-use std::sync::OnceLock;
+//! The SSH section's palette. Relay supplies its own colors with [`set_palettes`]; the deep navy
+//! dark and light palettes here are the fallback (and what the tests draw with).
 
 use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{App, Global, Hsla, Rgba, SharedString, Window, WindowAppearance, rgb};
-
-use crate::store::settings::ThemePref;
+use gpui_kit::{App, Global, Hsla, rgb};
 
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -60,7 +57,7 @@ const LIGHT: fn() -> Palette = || Palette {
     warning: c(0xc27c0e),
 };
 
-/// An embedding app's colors, used in place of RusSSH's own.
+/// Relay's colors, used in place of the fallback palettes.
 struct EmbeddedPalettes {
     dark: Palette,
     light: Palette,
@@ -68,8 +65,8 @@ struct EmbeddedPalettes {
 
 impl Global for EmbeddedPalettes {}
 
-/// Draws RusSSH in an embedding app's colors: `dark` while GPUI Kit's theme is dark, `light`
-/// otherwise. The app keeps the GPUI Kit theme itself.
+/// Draws the SSH section in Relay's colors: `dark` while GPUI Kit's theme is dark, `light`
+/// otherwise. Relay keeps the GPUI Kit theme itself.
 pub fn set_palettes(dark: Palette, light: Palette, cx: &mut App) {
     cx.set_global(EmbeddedPalettes { dark, light });
 }
@@ -82,111 +79,6 @@ pub fn palette(cx: &App) -> Palette {
         None if dark => DARK(),
         None => LIGHT(),
     }
-}
-
-pub fn mode_for(pref: ThemePref, window: &Window) -> ThemeMode {
-    match pref {
-        ThemePref::Dark => ThemeMode::Dark,
-        ThemePref::Light => ThemeMode::Light,
-        ThemePref::System => match window.appearance() {
-            WindowAppearance::Light | WindowAppearance::VibrantLight => ThemeMode::Light,
-            _ => ThemeMode::Dark,
-        },
-    }
-}
-
-static MONO_FONT: OnceLock<SharedString> = OnceLock::new();
-
-/// The monospace font for terminals and fingerprints: the desktop's `monospace` font
-/// (fontconfig) when it's installed, otherwise a common terminal font, otherwise GPUI Kit's pick.
-pub fn mono_font(cx: &App) -> SharedString {
-    MONO_FONT
-        .get_or_init(|| {
-            let installed = cx.text_system().all_font_names();
-            let desktop = std::process::Command::new("fc-match")
-                .args(["-f", "%{family[0]}", "monospace"])
-                .output()
-                .ok()
-                .filter(|out| out.status.success())
-                .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string());
-            const FALLBACKS: [&str; 8] = [
-                "JetBrains Mono",
-                "Cascadia Mono",
-                "Fira Code",
-                "Hack",
-                "Source Code Pro",
-                "Ubuntu Mono",
-                "DejaVu Sans Mono",
-                "Liberation Mono",
-            ];
-            desktop
-                .into_iter()
-                .chain(FALLBACKS.iter().map(|f| f.to_string()))
-                .find(|family| installed.contains(family))
-                .map(SharedString::from)
-                .unwrap_or_else(|| Theme::global(cx).mono_font_family.clone())
-        })
-        .clone()
-}
-
-pub fn apply(pref: ThemePref, window: &mut Window, cx: &mut App) {
-    let mode = mode_for(pref, window);
-    Theme::change(mode, Some(window), cx);
-    let p = palette(cx);
-    let mono = mono_font(cx);
-    Theme::update(cx, |theme| {
-        theme.mono_font_family = mono;
-        let colors = &mut theme.colors;
-        colors.background = p.content;
-        colors.foreground = p.text;
-        colors.border = p.border;
-        colors.input = p.border;
-        colors.ring = p.accent;
-        colors.caret = p.accent;
-        colors.muted = p.card;
-        colors.muted_foreground = p.muted;
-        colors.accent = p.card_hover;
-        colors.accent_foreground = p.text;
-        colors.popover = p.card;
-        colors.popover_foreground = p.text;
-        colors.primary = p.accent;
-        colors.primary_hover = p.accent.opacity(0.88);
-        colors.primary_active = p.accent.opacity(0.76);
-        colors.primary_foreground = c(0xffffff);
-        colors.button_primary = p.accent;
-        colors.button_primary_hover = p.accent.opacity(0.88);
-        colors.button_primary_active = p.accent.opacity(0.76);
-        colors.button_primary_foreground = c(0xffffff);
-        colors.danger = p.danger;
-        colors.success = p.success;
-        colors.warning = p.warning;
-        colors.sidebar = p.sidebar;
-        colors.sidebar_foreground = p.text;
-        colors.sidebar_border = p.border;
-        colors.sidebar_accent = p.card_hover;
-        colors.sidebar_accent_foreground = p.text;
-        colors.sidebar_primary = p.accent;
-        colors.sidebar_primary_foreground = c(0xffffff);
-        colors.title_bar = p.window;
-        colors.title_bar_border = p.window;
-        colors.tab_bar = p.window;
-        colors.tab = p.window;
-        colors.tab_foreground = p.muted;
-        colors.tab_active = p.content;
-        colors.tab_active_foreground = p.text;
-        colors.list_hover = p.card_hover;
-        colors.list_active = p.accent_soft;
-        colors.list_active_border = p.accent;
-        colors.selection = p.accent.opacity(0.35);
-        colors.overlay = Rgba {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: 0.45,
-        }
-        .into();
-        colors.window_border = p.border;
-    });
 }
 
 /// Tile colors for host cards, picked from the host id so a host keeps its color.

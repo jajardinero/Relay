@@ -173,7 +173,7 @@ cargo run --release --example test_server -- --port 3390
 - **TLS**: rustls first, then an OpenSSL retry for servers that need older cipher suites; an
   optional per-host legacy mode for Windows 7 and Server 2008 R2.
 - Tested with hosts from Windows Server 2008 to current Windows 10 and 11 family releases.
-- **SSH**: the rail's SSH section holds an SSH client (formerly the standalone RusSSH app),
+- **SSH**: the rail's SSH section holds an SSH client,
   with its own hosts and groups, a keychain (generate or import keys), known hosts and terminal
   settings. SSH sessions open in tabs next to RDP sessions, in a GPU-drawn terminal.
   Ctrl+Shift+B opens the Appearance & session panel, Ctrl+= and Ctrl+- change the font size, and
@@ -354,7 +354,7 @@ dependency lists, and the test suite are described in [docs/BUILDING.md](docs/BU
 ## Built with
 
 - [IronRDP](https://github.com/Devolutions/IronRDP): the RDP protocol stack, in Rust
-- The SSH section (in `crates/russsh`, formerly RusSSH), on [russh](https://github.com/Eugeny/russh) and [alacritty_terminal](https://github.com/alacritty/alacritty): the SSH section
+- The SSH section (in `crates/russsh`), on [russh](https://github.com/Eugeny/russh) and [alacritty_terminal](https://github.com/alacritty/alacritty): the SSH section
 - [GPUI Kit](https://gpui-kit.com), on the Zed editor's [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui): interface and windowing
 - [wgpu](https://wgpu.rs) with Vulkan (Linux) and Metal (macOS): GPU drawing of the remote desktop
 - [FFmpeg](https://ffmpeg.org) with VA-API, VideoToolbox, and [OpenH264](https://www.openh264.org): H.264 decoding

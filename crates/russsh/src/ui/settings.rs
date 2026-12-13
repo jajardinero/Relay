@@ -7,14 +7,14 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
 use gpui_kit::{prelude::*, *};
 
 use super::RusSsh;
 use super::theme::Palette;
 use super::widgets::{page_title, section_label};
 use crate::store::paths;
-use crate::store::settings::{AppSettings, CursorPref, MAX_FONT_SIZE, MIN_FONT_SIZE, ThemePref};
+use crate::store::settings::{AppSettings, CursorPref, MAX_FONT_SIZE, MIN_FONT_SIZE};
 use crate::terminal::colors::{SCHEMES, Scheme};
 use crate::terminal::element::hsla;
 
@@ -299,26 +299,6 @@ impl RusSsh {
         let s = self.settings.clone();
         let form = &self.settings_form;
 
-        // Embedded, the host app's theme applies, so the theme choice is its own.
-        let appearance = (self.mode == super::Mode::Standalone).then(|| {
-            card("Appearance", p).child(row(
-                "Theme",
-                "Follow the desktop with System.",
-                self.segmented(
-                    "theme",
-                    &[
-                        (ThemePref::Dark, "Dark"),
-                        (ThemePref::Light, "Light"),
-                        (ThemePref::System, "System"),
-                    ],
-                    s.theme,
-                    |settings, value| settings.theme = value,
-                    cx,
-                ),
-                p,
-            ))
-        });
-
         let terminal = card("Terminal", p)
             .child(row("Font", "Monospace fonts installed on this computer.", div().w(px(260.)).child(Select::new(&form.font)), p))
             .child(row(
@@ -422,14 +402,7 @@ impl RusSsh {
                 )
                 .child(div().font_family(mono.clone()).child(path))
         };
-        let about = card("About", p)
-            .child(
-                h_flex()
-                    .gap_2()
-                    .py_2()
-                    .child(Icon::new(IconName::SquareTerminal).size_4().text_color(p.accent))
-                    .child(div().font_medium().child(format!("{} {}", crate::APP_NAME, env!("CARGO_PKG_VERSION")))),
-            )
+        let about = card("Storage", p)
             .child(path_line("Hosts & keys", paths::config_dir().display().to_string()))
             .child(path_line("Private keys", paths::keys_dir().display().to_string()))
             .child(path_line("Known hosts", paths::data_dir().join("known_hosts.toml").display().to_string()))
@@ -457,7 +430,6 @@ impl RusSsh {
                         v_flex()
                             .max_w(px(820.))
                             .gap_4()
-                            .children(appearance)
                             .child(terminal)
                             .child(connection)
                             .child(about),

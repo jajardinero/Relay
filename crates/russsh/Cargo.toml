@@ -26,14 +26,13 @@ serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
-directories = "6"
 zeroize = "1"
 keyring = "4"
 rand = "0.10"
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 
 [features]
-# The in-process SSH server (`ssh::test_server`) and `MemoryKeyring`, for apps that embed RusSSH.
+# The in-process SSH server (`ssh::test_server`) and `MemoryKeyring`, for Relay's tests.
 test-support = []
 
 [dev-dependencies]

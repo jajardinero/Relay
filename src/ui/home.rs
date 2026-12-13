@@ -29,7 +29,7 @@ pub enum Filter {
     All,
     Favorites,
     Group(String),
-    /// A page of the SSH section, drawn by the embedded RusSSH vault.
+    /// A page of the SSH section, drawn by the SSH vault.
     Ssh(russsh::ui::Page),
 }
 

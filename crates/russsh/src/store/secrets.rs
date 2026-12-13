@@ -1,7 +1,7 @@
-//! Passwords and key passphrases live in the desktop keyring (Secret Service: gnome-keyring,
-//! KWallet, KeePassXC, …).
+//! Passwords and key passphrases live in the desktop keyring (on Linux the Secret Service:
+//! gnome-keyring, KWallet, KeePassXC, …; on macOS the login keychain).
 //!
-//! Every call talks to D-Bus and may block (e.g. while the keyring asks to be unlocked), so
+//! Every call may block (e.g. while the keyring asks to be unlocked), so
 //! callers stay off the UI thread: the SSH session uses `spawn_blocking`, the UI uses GPUI's
 //! background executor.
 
@@ -9,9 +9,6 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 use zeroize::Zeroizing;
-
-/// RusSSH's own keyring service name.
-pub const SERVICE: &str = "russsh";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SecretId {
@@ -36,8 +33,7 @@ pub trait SecretBackend: Send + Sync + 'static {
 
 pub type Secrets = Arc<dyn SecretBackend>;
 
-/// The desktop keyring. Entries are stored under a service name: RusSSH's own ([`SERVICE`]) or
-/// the embedding app's, so the two keep separate secrets.
+/// The desktop keyring. Entries are stored under the service name Relay gives (`relay-ssh`).
 pub struct DesktopKeyring {
     service: String,
 }
@@ -47,12 +43,6 @@ impl DesktopKeyring {
         Self {
             service: service.into(),
         }
-    }
-}
-
-impl Default for DesktopKeyring {
-    fn default() -> Self {
-        Self::new(SERVICE)
     }
 }
 

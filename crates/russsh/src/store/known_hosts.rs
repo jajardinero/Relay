@@ -1,4 +1,4 @@
-//! Host keys the user has accepted (`~/.local/share/russsh/known_hosts.toml`).
+//! Host keys the user has accepted (`known_hosts.toml` in the data folder).
 //!
 //! Keys are pinned per `host:port` and key type, like OpenSSH. Entries in `~/.ssh/known_hosts`
 //! are trusted too (read-only), so hosts already known to `ssh` don't prompt again.

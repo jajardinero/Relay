@@ -1,4 +1,4 @@
-//! Everything RusSSH keeps on disk. Host data is plain TOML; secrets live in the system keyring.
+//! Everything the SSH section keeps on disk. Host data is plain TOML; secrets live in the system keyring.
 pub mod hosts;
 pub mod keychain;
 pub mod known_hosts;

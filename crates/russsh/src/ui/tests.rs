@@ -4,6 +4,7 @@
 use core::prelude::v1::test;
 use std::sync::Arc;
 
+use super::theme::Palette;
 use super::*;
 use crate::store::hosts::{Group, Host};
 use crate::store::secrets::MemoryKeyring;
@@ -16,13 +17,75 @@ fn draw(window: AnyWindowHandle, cx: &mut TestAppContext) {
     .unwrap();
 }
 
-fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<RusSsh>, tempfile::TempDir) {
+/// Stands in for Relay: its own navigation and tabs around the vault's pages and the active
+/// session.
+struct Shell {
+    vault: Entity<RusSsh>,
+    events: Vec<VaultEvent>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = self.vault.update(cx, |vault, cx| {
+            vault
+                .render_session(window, cx)
+                .unwrap_or_else(|| vault.render_page(window, cx))
+        });
+        div().size_full().child(body)
+    }
+}
+
+/// Opens a window like Relay's, holding the vault.
+fn open_shell(
+    stores: Stores,
+    secrets: Secrets,
+    cx: &mut TestAppContext,
+) -> (AnyWindowHandle, Entity<Shell>, Entity<RusSsh>) {
+    let (window, shell) = cx.update(|cx| {
+        let bounds = Bounds::new(Point::default(), size(px(1280.), px(820.)));
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            cx,
+            move |window, cx| {
+                cx.new(|cx| {
+                    let vault = cx.new(|cx| RusSsh::embedded(stores, secrets, window, cx));
+                    let subscriptions = vec![
+                        cx.observe(&vault, |_, _, cx| cx.notify()),
+                        cx.subscribe(&vault, |shell: &mut Shell, _, event: &VaultEvent, _| {
+                            shell.events.push(*event)
+                        }),
+                    ];
+                    Shell {
+                        vault,
+                        events: Vec::new(),
+                        _subscriptions: subscriptions,
+                    }
+                })
+            },
+        )
+        .expect("open test window")
+    });
+    let vault = cx.update(|cx| shell.read(cx).vault.clone());
+    draw(window, cx);
+    (window, shell, vault)
+}
+
+/// GPUI Kit and the shortcuts Relay binds.
+fn init(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         cx.bind_keys(crate::terminal::view::key_bindings());
         cx.bind_keys(session::key_bindings());
-        cx.bind_keys(key_bindings());
+        cx.bind_keys(embedded_key_bindings());
     });
+}
+
+fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<RusSsh>, tempfile::TempDir) {
+    init(cx);
     let dir = tempfile::tempdir().unwrap();
     let mut hosts = HostStore::in_memory();
     let group = Group {
@@ -53,23 +116,7 @@ fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<RusSsh>, tempfile::
         known: KnownHostStore::in_memory(),
         settings: AppSettings::default(),
     };
-    let (window, view) = cx.update(|cx| {
-        let bounds = Bounds::new(Point::default(), size(px(1280.), px(820.)));
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            move |window, cx| {
-                cx.new(|cx| {
-                    RusSsh::new(stores, None, Arc::new(MemoryKeyring::default()), window, cx)
-                })
-            },
-        )
-        .expect("open test window")
-    });
-    draw(window, cx);
+    let (window, _, view) = open_shell(stores, Arc::new(MemoryKeyring::default()), cx);
     (window, view, dir)
 }
 
@@ -429,12 +476,7 @@ fn deleting_unencrypted_key_does_not_touch_keyring(cx: &mut TestAppContext) {
         }
     }
 
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        cx.bind_keys(crate::terminal::view::key_bindings());
-        cx.bind_keys(session::key_bindings());
-        cx.bind_keys(key_bindings());
-    });
+    init(cx);
     let dir = tempfile::tempdir().unwrap();
     let mut keychain = Keychain::at(dir.path());
     let plain_id = keychain
@@ -464,20 +506,7 @@ fn deleting_unencrypted_key_does_not_touch_keyring(cx: &mut TestAppContext) {
         known: KnownHostStore::in_memory(),
         settings: AppSettings::default(),
     };
-    let keyring_for_view = keyring.clone();
-    let (window, view) = cx.update(|cx| {
-        let bounds = Bounds::new(Point::default(), size(px(1280.), px(820.)));
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            move |window, cx| cx.new(|cx| RusSsh::new(stores, None, keyring_for_view, window, cx)),
-        )
-        .expect("open test window")
-    });
-    draw(window, cx);
+    let (window, _, view) = open_shell(stores, keyring.clone(), cx);
 
     update(window, &view, cx, |this, window, cx| {
         this.delete_key(plain_id, false, window, cx);
@@ -565,34 +594,12 @@ fn session_appearance_panel_switches_themes_and_views_live(cx: &mut TestAppConte
     cx.update(|cx| assert!(!view.read(cx).panel_open));
 }
 
-/// An app that embeds RusSSH the way Relay does: its own navigation and tabs around the vault's
-/// pages and the active session.
-struct Shell {
-    vault: Entity<RusSsh>,
-    events: Vec<VaultEvent>,
-    _subscriptions: Vec<Subscription>,
-}
-
-impl Render for Shell {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = self.vault.update(cx, |vault, cx| {
-            vault
-                .render_session(window, cx)
-                .unwrap_or_else(|| vault.render_page(window, cx))
-        });
-        div().size_full().child(body)
-    }
-}
-
 #[gpui_kit::test]
-fn embedded_in_another_app(cx: &mut TestAppContext) {
+fn embedded_in_relay(cx: &mut TestAppContext) {
     let server = crate::ssh::test_server::start_server(&[russh::MethodKind::Password], None);
     let app_accent: Hsla = rgb(0xff0000).into();
+    init(cx);
     let app_background = cx.update(|cx| {
-        gpui_kit::init(cx);
-        cx.bind_keys(crate::terminal::view::key_bindings());
-        cx.bind_keys(session::key_bindings());
-        cx.bind_keys(embedded_key_bindings());
         let ours = theme::palette(cx);
         let app = Palette {
             accent: app_accent,
@@ -608,28 +615,7 @@ fn embedded_in_another_app(cx: &mut TestAppContext) {
         known: KnownHostStore::in_memory(),
         settings: AppSettings::default(),
     };
-    let (window, shell) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
-            cx.new(|cx| {
-                let secrets = Arc::new(MemoryKeyring::default());
-                let vault = cx.new(|cx| RusSsh::embedded(stores, secrets, window, cx));
-                let subscriptions = vec![
-                    cx.observe(&vault, |_, _, cx| cx.notify()),
-                    cx.subscribe(&vault, |shell: &mut Shell, _, event: &VaultEvent, _| {
-                        shell.events.push(*event)
-                    }),
-                ];
-                Shell {
-                    vault,
-                    events: Vec::new(),
-                    _subscriptions: subscriptions,
-                }
-            })
-        })
-        .expect("open test window")
-    });
-    draw(window, cx);
-    let vault = cx.update(|cx| shell.read(cx).vault.clone());
+    let (window, shell, vault) = open_shell(stores, Arc::new(MemoryKeyring::default()), cx);
     cx.update(|cx| {
         assert_eq!(
             cx.theme().colors.background,
@@ -639,7 +625,7 @@ fn embedded_in_another_app(cx: &mut TestAppContext) {
         assert_eq!(
             theme::palette(cx).accent,
             app_accent,
-            "RusSSH uses the app's colors"
+            "the SSH section uses the app's colors"
         );
     });
 

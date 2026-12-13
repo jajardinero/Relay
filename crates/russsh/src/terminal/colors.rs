@@ -6,7 +6,7 @@ use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Rgb};
 
-pub const DEFAULT_SCHEME: &str = "russsh-dark";
+pub const DEFAULT_SCHEME: &str = "relay-dark";
 
 #[derive(Debug)]
 pub struct Scheme {
@@ -39,8 +39,8 @@ const fn ansi(colors: [u32; 16]) -> [Rgb; 16] {
 
 pub static SCHEMES: [Scheme; 17] = [
     Scheme {
-        id: "russsh-dark",
-        name: "RusSSH Dark",
+        id: "relay-dark",
+        name: "Relay Dark",
         foreground: rgb(0xd5dae6),
         background: rgb(0x12151f),
         cursor: rgb(0x5b8cff),
@@ -51,8 +51,8 @@ pub static SCHEMES: [Scheme; 17] = [
         ]),
     },
     Scheme {
-        id: "russsh-light",
-        name: "RusSSH Light",
+        id: "relay-light",
+        name: "Relay Light",
         foreground: rgb(0x24292f),
         background: rgb(0xfafbfc),
         cursor: rgb(0x3b6cf0),

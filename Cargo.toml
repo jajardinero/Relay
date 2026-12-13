@@ -7,7 +7,7 @@ description = "A fast, reliable remote desktop (RDP) and SSH client for Linux an
 license = "MIT OR Apache-2.0"
 
 [workspace]
-# The SSH section (formerly the standalone RusSSH app). Vendored crates are patches, not members.
+# The SSH section. Vendored crates are patches, not members.
 members = ["crates/russsh"]
 exclude = ["vendor"]
 
@@ -71,7 +71,7 @@ ironrdp-rdpfile = "0.1"
 ironrdp-propertyset = "0.1"
 rfd = "0.17"
 
-# SSH: RusSSH's vault, sessions and terminal (a git submodule, also built as its own app).
+# SSH: the vault, sessions and terminal of the SSH section.
 russsh = { path = "crates/russsh" }
 
 [target.'cfg(target_os = "linux")'.dependencies]

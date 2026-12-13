@@ -1,4 +1,4 @@
-//! Saved hosts and groups (`~/.config/russsh/hosts.toml`). Passwords are never stored here.
+//! Saved hosts and groups (`hosts.toml` in the config folder). Passwords are never stored here.
 
 use std::path::PathBuf;
 
