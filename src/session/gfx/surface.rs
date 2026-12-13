@@ -38,13 +38,15 @@ impl SrcFormat {
                 }
             }
             SrcFormat::Bgra => {
-                for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
-                    d.copy_from_slice(&[s[2], s[1], s[0], 0xFF]);
+                let (pixels, _) = dst.as_chunks_mut::<4>();
+                for (d, s) in pixels.iter_mut().zip(src.as_chunks::<4>().0) {
+                    *d = [s[2], s[1], s[0], 0xFF];
                 }
             }
             SrcFormat::Rgb => {
-                for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(3)) {
-                    d.copy_from_slice(&[s[0], s[1], s[2], 0xFF]);
+                let (pixels, _) = dst.as_chunks_mut::<4>();
+                for (d, s) in pixels.iter_mut().zip(src.as_chunks::<3>().0) {
+                    *d = [s[0], s[1], s[2], 0xFF];
                 }
             }
         }
@@ -210,8 +212,9 @@ impl Surface {
             for rect in &rects {
                 for y in rect.y..rect.y + rect.h {
                     let start = y as usize * stride + rect.x as usize * 4;
-                    for px in self.data[start..start + rect.w as usize * 4].chunks_exact_mut(4) {
-                        px.copy_from_slice(&rgba);
+                    let row = &mut self.data[start..start + rect.w as usize * 4];
+                    for px in row.as_chunks_mut::<4>().0 {
+                        *px = rgba;
                     }
                 }
             }

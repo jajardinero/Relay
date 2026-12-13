@@ -541,22 +541,11 @@ impl RelayApp {
         Some(viewport)
     }
 
-    pub fn on_session_mouse_move(
-        &mut self,
-        tab_id: TabId,
-        pos: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn on_session_mouse_move(&mut self, tab_id: TabId, pos: Point<Pixels>) {
         self.pointer_pos = Some(pos);
         if let Some(viewport) = self.pointer_target(tab_id, pos) {
             self.pointer_over_remote = true;
             self.pending_move = Some((tab_id, viewport.to_remote(pos)));
-            // Repaint when software cursor bitmap is active so the cursor tracks smoothly.
-            if let Some(tab) = self.tab(tab_id)
-                && matches!(tab.cursor, crate::session::PointerUpdate::Bitmap(_))
-            {
-                cx.notify();
-            }
         } else {
             self.pointer_over_remote = false;
         }

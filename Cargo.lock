@@ -7754,8 +7754,6 @@ dependencies = [
  "sha2 0.10.9",
  "smallvec",
  "socket2",
- "tempfile",
- "thiserror 2.0.21",
  "tokio",
  "tokio-openssl",
  "toml 0.9.12+spec-1.1.0",

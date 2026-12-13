@@ -11,3 +11,6 @@ The callback now only takes what has already arrived and plays silence when
 it runs dry. Playback starts (and restarts after running dry) once 80 ms are
 queued, which absorbs network jitter, and beyond 300 ms the oldest audio is
 dropped on frame boundaries so playback never drifts far behind the picture.
+
+Upstream release and repository files (Cargo.lock, Cargo.toml.orig, CHANGELOG.md and the
+like) are left out of this copy; the code, its test data, the manifest, README and licenses stay.

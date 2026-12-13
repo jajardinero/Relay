@@ -868,7 +868,7 @@ mod tests {
         fn nal(&self) -> Vec<u8> {
             let mut bits = self.bits.clone();
             bits.push(true); // rbsp_stop_one_bit
-            while bits.len() % 8 != 0 {
+            while !bits.len().is_multiple_of(8) {
                 bits.push(false);
             }
             let mut out = vec![0x67];

@@ -18,3 +18,6 @@ last release on those release candidates, while keeping the fixes of 0.65.3 and
   `pkcs1::RsaPrivateKey` (`pkcs1::RsaPrivateKeyRef` in 0.8).
 
 Remove this patch when picky, sspi and winscard accept `rsa 0.10`.
+
+Upstream release and repository files (Cargo.lock, Cargo.toml.orig, CHANGELOG.md and the
+like) are left out of this copy; the code, its test data, the manifest, README and licenses stay.

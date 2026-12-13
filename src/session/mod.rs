@@ -173,7 +173,7 @@ pub enum Ended {
     /// The user disconnected.
     Closed,
     /// The server ended the session (logoff, admin action, another user signing in...).
-    ServerEnded(String),
+    ByServer(String),
     Failed(Failure),
 }
 

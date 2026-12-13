@@ -20,3 +20,8 @@ needs those final releases. picky rc.26 is the first to use them; winscard
 0.3.4 pins it. No code changes were needed.
 
 Remove this part when an sspi release depends on picky rc.26 or later.
+
+Upstream release and repository files (Cargo.lock, Cargo.toml.orig, CHANGELOG.md and the
+like) are left out of this copy; the code, its test data, the manifest, README and licenses stay.
+
+sspi's Azure AD join tool (`tools/aadjoin`, C#) is left out as well; Relay never builds it.

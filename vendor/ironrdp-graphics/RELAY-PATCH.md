@@ -52,3 +52,6 @@ previous decoder.
 Relay's application tests compare these paths with FreeRDP reference decodes
 in `src/session/gfx/testdata`. Remove these patches when equivalent fixes are
 available in an upstream release.
+
+Upstream release and repository files (Cargo.lock, Cargo.toml.orig, CHANGELOG.md and the
+like) are left out of this copy; the code, its test data, the manifest, README and licenses stay.

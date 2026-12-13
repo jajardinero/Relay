@@ -37,7 +37,6 @@ smallvec = "1.15"
 parking_lot = "0.12"
 anyhow = "1"
 bytemuck = "1"
-thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
@@ -109,7 +108,6 @@ async-trait = "0.1"
 gpui-pre = { version = "=0.3.12", features = ["test-support"] }
 russh = "0.65"
 russsh = { path = "crates/russsh", features = ["test-support"] }
-tempfile = "3"
 ironrdp-server = { version = "0.13", features = ["helper", "egfx"] }
 rcgen = "0.14.10"
 tokio = { version = "1", features = ["full"] }

@@ -184,7 +184,7 @@ pub(super) async fn run_session(
             }
             Exit::Closed => return end(&events, Ended::Closed, started),
             Exit::ServerEnded(reason) => {
-                return end(&events, Ended::ServerEnded(reason), started);
+                return end(&events, Ended::ByServer(reason), started);
             }
             Exit::Failed(failure) => {
                 return end(&events, Ended::Failed(failure), started);
@@ -234,7 +234,7 @@ fn end(events: &EventSink, ended: Ended, started: Instant) {
     let seconds = started.elapsed().as_secs();
     match &ended {
         Ended::Closed => tracing::info!(seconds, "session closed"),
-        Ended::ServerEnded(reason) => tracing::info!(seconds, %reason, "server ended the session"),
+        Ended::ByServer(reason) => tracing::info!(seconds, %reason, "server ended the session"),
         Ended::Failed(failure) => {
             tracing::info!(seconds, title = %failure.title, detail = %failure.detail, "session failed");
         }
@@ -474,7 +474,7 @@ impl<'a> ActiveSession<'a> {
                     }
                     tick_count += 1;
                     // Text is cheap to check; local copies show up within two seconds.
-                    if self.focused && tick_count % 2 == 0 && let Some(clipboard) = self.clipboard {
+                    if self.focused && tick_count.is_multiple_of(2) && let Some(clipboard) = self.clipboard {
                         clipboard.check_local(false);
                     }
                     let mut outputs = Vec::new();

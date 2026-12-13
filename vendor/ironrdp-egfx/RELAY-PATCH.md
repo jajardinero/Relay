@@ -9,3 +9,6 @@ and frame acknowledgements remain in use.
 
 This supports Relay's per-surface VA-API decoders and GPU compositor. Remove the
 patch when an upstream release provides an equivalent external-frame API.
+
+Upstream release and repository files (Cargo.lock, Cargo.toml.orig, CHANGELOG.md and the
+like) are left out of this copy; the code, its test data, the manifest, README and licenses stay.

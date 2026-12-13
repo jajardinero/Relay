@@ -1725,7 +1725,7 @@ mod tests {
     fn check_clearcodec_reference(streams: &[u8], reference: &[u8]) {
         let mut decoder = ClearCodecDecoder::new();
         let mut pos = 0;
-        for (n, expected) in reference.chunks_exact(8).enumerate() {
+        for (n, expected) in reference.as_chunks::<8>().0.iter().enumerate() {
             let w = u16::from_le_bytes([streams[pos], streams[pos + 1]]);
             let h = u16::from_le_bytes([streams[pos + 2], streams[pos + 3]]);
             let len = u32::from_le_bytes(streams[pos + 4..pos + 8].try_into().unwrap()) as usize;
@@ -1751,7 +1751,7 @@ mod tests {
             }
             assert_eq!(
                 hash.to_le_bytes(),
-                expected,
+                *expected,
                 "stream {n} ({w}x{h}) differs from FreeRDP"
             );
         }
@@ -2623,7 +2623,9 @@ mod tests {
     /// (which interoperates with Windows). See `write_progressive_passes`.
     #[test]
     fn progressive_passes_match_freerdp() {
-        let fixtures: [(&str, [&[u8]; 2], [&[u8]; 2]); 2] = [
+        /// The name, the two passes and FreeRDP's two decoded frames.
+        type Fixture = (&'static str, [&'static [u8]; 2], [&'static [u8]; 2]);
+        let fixtures: [Fixture; 2] = [
             (
                 "std",
                 [

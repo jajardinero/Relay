@@ -651,8 +651,10 @@ fn encode_text(text: &str) -> Vec<u8> {
 
 fn decode_text(data: &[u8]) -> Option<String> {
     let units: Vec<u16> = data
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&c| u16::from_le_bytes(c))
         .take_while(|&u| u != 0)
         .collect();
     let text = String::from_utf16_lossy(&units).replace("\r\n", "\n");
@@ -688,7 +690,8 @@ fn encode_dib(width: usize, height: usize, rgba: &[u8]) -> Option<Vec<u8>> {
     out.extend_from_slice(&image_size.to_le_bytes());
     out.extend_from_slice(&[0; 16]); // resolution, palette
     for row in (0..height).rev() {
-        for px in rgba[row * width * 4..(row + 1) * width * 4].chunks_exact(4) {
+        let pixels = &rgba[row * width * 4..(row + 1) * width * 4];
+        for px in pixels.as_chunks::<4>().0 {
             out.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
         }
     }
@@ -759,8 +762,10 @@ mod tests {
         assert!(
             String::from_utf16_lossy(
                 &wire
-                    .chunks_exact(2)
-                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&c| u16::from_le_bytes(c))
                     .collect::<Vec<_>>()
             )
             .contains("\r\n")

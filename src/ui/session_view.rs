@@ -205,8 +205,8 @@ pub fn render_session(
         .h_full()
         .bg(p.canvas)
         .overflow_hidden()
-        .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _window, cx| {
-            this.on_session_mouse_move(tab_id, event.position, cx);
+        .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _window, _cx| {
+            this.on_session_mouse_move(tab_id, event.position);
         }))
         .on_scroll(cx.listener(move |this, event: &ScrollEvent, _window, _cx| {
             this.on_session_scroll(tab_id, event);
@@ -285,7 +285,7 @@ pub fn render_session(
                 } else {
                     let failure = match ended {
                         Ended::Failed(f) => Some(f.clone()),
-                        Ended::ServerEnded(reason) => Some(Failure {
+                        Ended::ByServer(reason) => Some(Failure {
                             kind: FailureKind::Server,
                             title: "The computer ended the connection".to_owned(),
                             hint: Some(reason.clone()),
@@ -911,7 +911,7 @@ fn render_ended_card(
     cx: &mut Context<RelayApp>,
 ) -> AnyElement {
     let header: AnyElement = match ended {
-        Ended::ServerEnded(reason) => div()
+        Ended::ByServer(reason) => div()
             .flex()
             .flex_col()
             .gap(px(6.0))

@@ -17,3 +17,6 @@ bands with `shortVBarYOff < shortVBarYOn`.
 
 Bitmap decoder error snapshots normalize elided lifetime names so their
 diagnostics compare consistently across Rust toolchains, including Rust 1.99.
+
+Upstream release and repository files (Cargo.lock, Cargo.toml.orig, CHANGELOG.md and the
+like) are left out of this copy; the code, its test data, the manifest, README and licenses stay.

@@ -174,7 +174,7 @@ fn background(x: u16, y: u16, width: u16, height: u16) -> [u8; 3] {
         (28.0 + 20.0 * fy) as u8,
         (48.0 + 40.0 * (1.0 - fx)) as u8,
     ];
-    if x % 64 == 0 || y % 64 == 0 {
+    if x.is_multiple_of(64) || y.is_multiple_of(64) {
         [base[0] + 18, base[1] + 18, base[2] + 18]
     } else {
         base
