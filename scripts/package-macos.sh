@@ -49,10 +49,6 @@ _relay_version=$(awk '
   printf 'Unsupported package version in Cargo.toml: %s\n' "$_relay_version" >&2
   exit 1
 }
-[[ -f $_relay_root/crates/russsh/Cargo.toml ]] || {
-  printf 'crates/russsh is empty. Run: git submodule update --init\n' >&2
-  exit 1
-}
 
 # H.264 decodes through VideoToolbox; OpenH264 is the software fallback, bundled when available.
 _relay_codec=${RELAY_OPENH264:-}

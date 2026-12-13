@@ -3,7 +3,7 @@
 //!
 //! The vault keeps its own files under `~/.config/relay/ssh` and `~/.local/share/relay/ssh`
 //! ([`crate::store::paths::ssh_dirs`]) and its passwords under the [`KEYRING_SERVICE`] keyring
-//! service, apart from the standalone RusSSH app's. Relay draws the navigation (the rail's SSH
+//! service. Relay draws the navigation (the rail's SSH
 //! section) and the tabs; RusSSH draws the pages and the sessions.
 
 use std::sync::Arc;

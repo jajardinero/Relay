@@ -66,16 +66,11 @@ relay_check_toolchain() {
 }
 
 relay_source_archive() {
-  if [[ ! -f $_relay_root/crates/russsh/Cargo.toml ]]; then
-    printf 'crates/russsh is empty. Run: git submodule update --init\n' >&2
-    exit 1
-  fi
   mkdir -p -- "$_relay_output" "$_relay_work"
   _relay_archive="relay-$_relay_version.tar.gz"
   # Allowlist project sources; never include local config, Git metadata or build caches.
   tar --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner \
     --exclude=.git --exclude=.agents --exclude=.codex --exclude=.aws --exclude=target --exclude=__pycache__ \
-    --exclude=crates/russsh/dist \
     --transform="s|^|relay-$_relay_version/|" \
     -C "$_relay_root" -cf - \
     Cargo.toml Cargo.lock build.rs rust-toolchain.toml \

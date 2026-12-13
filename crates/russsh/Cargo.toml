@@ -3,7 +3,8 @@ name = "russsh"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
-description = "A fast, keyboard-friendly SSH client for Linux"
+description = "Relay's SSH section: a vault of hosts and keys, sessions and a GPU-drawn terminal"
+publish = false
 license = "MIT OR Apache-2.0"
 
 [dependencies]
@@ -21,9 +22,6 @@ parking_lot = "0.12"
 anyhow = "1"
 thiserror = "2"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tracing-appender = "0.2"
-clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -42,14 +40,3 @@ test-support = []
 gpui-pre = { version = "=0.3.12", features = ["test-support"] }
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
-
-[profile.dev]
-opt-level = 1
-
-[profile.dev.package."*"]
-opt-level = 3
-
-[profile.release]
-lto = "thin"
-codegen-units = 1
-strip = true

@@ -1,9 +1,7 @@
-//! RusSSH: an SSH client with a vault of hosts and keys, built on GPUI Kit.
-//!
-//! The `russsh` binary runs it as its own window ([`app::run`]). Other GPUI Kit apps can embed the
-//! vault and its sessions instead: see [`ui::RusSsh::embedded`].
+//! Relay's SSH section (formerly the standalone RusSSH app): a vault of hosts and keys, SSH
+//! sessions and a GPU-drawn terminal, built on GPUI Kit. Relay embeds it through
+//! [`ui::RusSsh::embedded`].
 
-pub mod app;
 pub mod ssh;
 pub mod store;
 pub mod terminal;

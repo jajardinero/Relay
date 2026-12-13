@@ -14,11 +14,10 @@ and `libavutil`), VA-API (`libva` and `libva-drm`), Wayland, xkbcommon (includin
 The native decoder bridge compiles against the installed FFmpeg headers; it does
 not depend on handwritten Rust layouts for FFmpeg's versioned structures.
 
-The SSH section is the RusSSH crate, a git submodule in `crates/russsh`. Clone with
-`--recurse-submodules`, or fetch it in an existing checkout:
+The SSH section is the `russsh` crate in `crates/russsh` (formerly the standalone
+RusSSH app), built with the rest of Relay:
 
 ```sh
-git submodule update --init
 pkg-config --modversion libavcodec libavutil libva libva-drm
 cargo build --release
 ```
@@ -38,7 +37,6 @@ software fallback:
 
 ```sh
 brew install openh264
-git submodule update --init
 cargo build --release
 ./target/release/relay
 ```
@@ -55,10 +53,10 @@ FUSE without a third-party kernel extension.
 
 ```sh
 cargo fmt --all --check
-cargo check --all-targets
-cargo test --all-targets
+cargo check --workspace --all-targets
+cargo test --workspace --all-targets
 cargo test --package ironrdp-egfx --lib
-cargo clippy --all-targets
+cargo clippy --workspace --all-targets
 bash scripts/test-package-cache.sh
 ```
 

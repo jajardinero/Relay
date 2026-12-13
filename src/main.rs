@@ -60,7 +60,7 @@ fn main() -> anyhow::Result<()> {
     // longer pick automatically and would panic on the first connection.
     let _ = rustls::crypto::ring::default_provider().install_default();
 
-    // The SSH vault lives under Relay's directories, apart from the standalone RusSSH app's.
+    // The SSH vault lives under Relay's directories.
     if let Some(dirs) = store::paths::ssh_dirs() {
         russsh::store::paths::init(dirs);
     }

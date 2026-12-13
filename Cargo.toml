@@ -6,6 +6,11 @@ rust-version = "1.95"
 description = "A fast, reliable remote desktop (RDP) and SSH client for Linux and macOS"
 license = "MIT OR Apache-2.0"
 
+[workspace]
+# The SSH section (formerly the standalone RusSSH app). Vendored crates are patches, not members.
+members = ["crates/russsh"]
+exclude = ["vendor"]
+
 [dependencies]
 # RDP protocol stack (IronRDP). Versions are pinned to one coherent release set.
 ironrdp-connector = "0.10"

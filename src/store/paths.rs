@@ -38,7 +38,7 @@ pub fn previews_dir() -> Option<PathBuf> {
 }
 
 /// `~/.config/relay/ssh` and `~/.local/share/relay/ssh`: the SSH vault (hosts, keys, known
-/// hosts and terminal settings), kept apart from the standalone RusSSH app's.
+/// hosts and terminal settings).
 pub fn ssh_dirs() -> Option<russsh::store::paths::Dirs> {
     Some(russsh::store::paths::Dirs {
         config: config_dir()?.join("ssh"),
