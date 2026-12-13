@@ -184,7 +184,13 @@ cargo run --release --example test_server -- --port 3390
 ## Downloads
 
 Packages are on the [Releases page](https://github.com/jajardinero/relay-rdp/releases/latest).
-Version 0.2.0, with the GPUI interface, is packaged for Arch Linux so far:
+Version 0.3.0, the first for macOS and the first with the SSH section, is packaged for macOS so far:
+
+| System | Download | Install |
+| --- | --- | --- |
+| macOS 12+ (Apple silicon) | [Relay-0.3.0-arm64.dmg](https://github.com/jajardinero/relay-rdp/releases/download/v0.3.0/Relay-0.3.0-arm64.dmg) | Open it and drag Relay to Applications |
+
+On Linux, version 0.2.0, with the GPUI interface, is packaged for Arch Linux:
 
 | Distribution | Download | Install |
 | --- | --- | --- |
@@ -218,11 +224,14 @@ Debian 13, Fedora 40 and later). If your system has no FUSE, start it with
 
 ### macOS
 
-There's no macOS release download yet. On an Apple silicon Mac running macOS 12 or later,
-`scripts/package-macos.sh` builds `Relay.app` and a disk image (see
-[docs/BUILDING.md](docs/BUILDING.md#macos-app)). Hardware video decoding uses VideoToolbox,
-which every Apple silicon Mac has; the app bundles OpenH264 for the software fallback. Passwords
-are kept in the login keychain.
+The disk image needs an Apple silicon Mac with macOS 12 or later. The app isn't signed with an
+Apple Developer ID yet, so macOS blocks it the first time: open **System Settings → Privacy &
+Security** and click **Open Anyway** (or run `xattr -d com.apple.quarantine /Applications/Relay.app`).
+Check the download with `shasum -a 256 --check --ignore-missing SHA256SUMS`.
+
+Hardware video decoding uses VideoToolbox, which every Apple silicon Mac has; the app bundles
+OpenH264 for the software fallback. Passwords are kept in the login keychain.
+`scripts/package-macos.sh` builds the app yourself (see [docs/BUILDING.md](docs/BUILDING.md#macos-app)).
 
 ## Usage
 
@@ -289,7 +298,7 @@ lines, and diagnosing servers that don't send H.264, see [docs/GRAPHICS.md](docs
 
 ## Current limitations
 
-Relay is young (0.2.x). Known gaps:
+Relay is young (0.3.x). Known gaps:
 
 - **On Linux, Wayland only.** X11 sessions and XWayland aren't supported.
 - **The macOS version is new.** It's for Apple silicon only, and so far has been tested against

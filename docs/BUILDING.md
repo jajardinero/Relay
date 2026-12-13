@@ -197,8 +197,8 @@ versions. System certificate stores and desktop portals are used normally.
 
 ```sh
 (cd dist/appimage && sha256sum --check SHA256SUMS)
-chmod +x dist/appimage/Relay-0.2.0-x86_64.AppImage
-./dist/appimage/Relay-0.2.0-x86_64.AppImage
+chmod +x dist/appimage/Relay-0.3.0-x86_64.AppImage
+./dist/appimage/Relay-0.3.0-x86_64.AppImage
 ```
 
 On a system without usable FUSE support, run it with
@@ -222,7 +222,7 @@ build and install:
 ```sh
 scripts/package-deb.sh
 (cd dist/deb && sha256sum --check SHA256SUMS)
-sudo apt install ./dist/deb/relay_0.2.0-1_amd64.deb
+sudo apt install ./dist/deb/relay_0.3.0-1_amd64.deb
 ```
 
 The builder derives shared-library dependencies with `dpkg-shlibdeps`, including
@@ -256,7 +256,7 @@ packages. The spec uses `pkgconfig` requirements to accept either provider.
 ```sh
 scripts/package-fedora.sh
 (cd dist/fedora && sha256sum --check SHA256SUMS)
-sudo dnf install ./dist/fedora/relay-0.2.0-1.fc*.x86_64.rpm
+sudo dnf install ./dist/fedora/relay-0.3.0-1.fc*.x86_64.rpm
 ```
 
 RPM records the linked library ABIs automatically. Runtime-loaded libraries are
@@ -302,14 +302,14 @@ PKGBUILD and source archive together to rebuild with `makepkg` on an Arch system
 with the listed dependencies installed. Build intermediates stay under
 `target/arch-package`. These generated directories are ignored by Git.
 
-For version 0.2.0 on x86_64, verify and install with:
+For version 0.3.0 on x86_64, verify and install with:
 
 ```sh
 (cd dist/arch && sha256sum --check SHA256SUMS)
-sudo pacman -U dist/arch/relay-0.2.0-1-x86_64.pkg.tar.zst
+sudo pacman -U dist/arch/relay-0.3.0-1-x86_64.pkg.tar.zst
 ```
 
-On aarch64 the package is `relay-0.2.0-1-aarch64.pkg.tar.xz`. To build it from
+On aarch64 the package is `relay-0.3.0-1-aarch64.pkg.tar.xz`. To build it from
 an x86_64 machine, run the builder in an Arch Linux ARM container under QEMU user
 emulation (`qemu-user-static` with its binfmt handler registered); expect the
 build to take many times longer than a native one.
