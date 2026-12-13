@@ -1,3 +1,0 @@
-[submodule "crates/russsh"]
-	path = crates/russsh
-	url = ../rustSHH.git

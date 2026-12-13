@@ -1,0 +1,55 @@
+[package]
+name = "russsh"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "A fast, keyboard-friendly SSH client for Linux"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+# Native GPUI window, components, themes and Lucide icons.
+gpui-kit = "0.10"
+async-channel = "2"
+
+# SSH protocol and terminal emulation.
+russh = "0.65"
+alacritty_terminal = { version = "0.26", default-features = false }
+
+# Runtime & utilities
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }
+parking_lot = "0.12"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+directories = "6"
+zeroize = "1"
+keyring = "4"
+rand = "0.10"
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
+
+[features]
+# The in-process SSH server (`ssh::test_server`) and `MemoryKeyring`, for apps that embed RusSSH.
+test-support = []
+
+[dev-dependencies]
+gpui-pre = { version = "=0.3.12", features = ["test-support"] }
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

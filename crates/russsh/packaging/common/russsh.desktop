@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=RusSSH
+GenericName=SSH Client
+Comment=Connect to servers over SSH with a vault of hosts and keys
+Exec=russsh
+Icon=russsh
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=SSH;Terminal;Remote;Shell;Server;
+StartupWMClass=russsh

@@ -1,0 +1,71 @@
+# Maintainer: Jerome Jardinero <jerome@forestack.tech>
+#
+# Run `python3 packaging/arch/prepare.py` from the checkout first, then run
+# `makepkg -si` in dist/arch. The helper fills in the source checksum.
+
+pkgname=russsh
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='SSH client with a vault of hosts and keys, built with GPUI Kit'
+arch=('x86_64' 'aarch64')
+license=('MIT OR Apache-2.0')
+# GPUI loads the Wayland, X11 and Vulkan libraries at runtime.
+depends=(
+  'fontconfig'
+  'freetype2'
+  'gcc-libs'
+  'glibc'
+  'hicolor-icon-theme'
+  'libxcb'
+  'libxkbcommon'
+  'libxkbcommon-x11'
+  'vulkan-icd-loader'
+  'wayland'
+)
+# `cargo` is also provided by Arch's rustup package. Cargo enforces the
+# minimum compiler version declared in Cargo.toml.
+makedepends=('cargo' 'pkgconf')
+optdepends=(
+  'gnome-keyring: store passwords and key passphrases (or another Secret Service provider)'
+  'xdg-desktop-portal: file picker for importing keys'
+  'openssh: ssh-agent keys and ~/.ssh/known_hosts'
+  'ttf-dejavu: default DejaVu Sans Mono terminal font'
+)
+# Cargo already strips the release binary, so a -debug package would be empty.
+options=('!debug' '!lto')
+source=("$pkgname-$pkgver.tar.gz")
+# Replaced with the snapshot's SHA-256 by prepare.py before distribution.
+sha256sums=('SKIP')
+
+# Use the package architecture explicitly, even if Cargo's user config sets
+# build.target. This also selects the correct output directory when packaging.
+_target="$CARCH-unknown-linux-gnu"
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$_target"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release --target "$_target"
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen --release --target "$_target"
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 "target/$_target/release/russsh" -t "$pkgdir/usr/bin/"
+  install -Dm644 packaging/common/russsh.desktop -t "$pkgdir/usr/share/applications/"
+  install -Dm644 packaging/common/russsh.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/russsh.svg"
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname/"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}
